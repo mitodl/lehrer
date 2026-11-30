@@ -241,7 +241,10 @@ class OpenedxCodejail:
                 f"curl -fsSL -o pyproject.toml {shlex.quote(pyproject_url)} && "
                 f"curl -fsSL -o uv.lock {shlex.quote(lock_url)} && "
                 "pip install --quiet uv && "
-                "uv sync --locked --active --no-install-project --inexact"
+                "uv sync --no-cache --locked --active --no-install-project --inexact && "
+                # uv is only a build tool; keep it out of the venv that runs
+                # course code.
+                "pip uninstall --quiet --yes uv"
             )
 
         container = container.with_exec(
