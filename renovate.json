@@ -42,6 +42,27 @@
       "matchPackageNames": ["react-intl"],
       "allowedVersions": "<7",
       "description": "react-intl must stay on the 6.x line in the two Site Projects that declare it, both of which are on frontend-base 1.x, whose regular dependency is react-intl ^6.6.6. Paragon declares react-intl only as a peer (^5.25.1 || ^6.4.0 || ^10.1.20) and is a root dependency here, so npm resolves that peer to the highest match; bump the hoisted copy past 6.x and frontend-base nests its own 6.x copy, Paragon's useIntl() then reads a different react-intl instance's context, and the dashboard dies with 'Could not find required intl object' (see #222). Same class of failure as the react-router rule above. Drop this rule alongside the react-intl entry in mitx/package.json and xpro/package.json when those sites move to frontend-base 2, which brings react-intl 10 and needs no bound."
+    },
+    {
+      "matchFileNames": ["deployments/mit-ol/build_manifest.yaml"],
+      "matchPackageNames": ["rapid-response-xblock"],
+      "matchCurrentVersion": "<0.12.1",
+      "allowedVersions": "<0.12.1",
+      "description": "The verawood mitx cells stay on rapid-response-xblock 0.12.0 because Verawood loads MathJax 2, and 0.12.1 onward is built for MathJax 4 (mitodl/open-edx-plugins#969). The master cells run 0.12.2, so the rule matches on the current version to leave them free to update. Drop it when the verawood cells move to a release that loads MathJax 4."
+    },
+    {
+      "matchFileNames": ["deployments/mit-ol/build_manifest.yaml"],
+      "matchPackageNames": ["openedx-forum"],
+      "matchCurrentVersion": "<0.5",
+      "allowedVersions": "<0.5",
+      "description": "The verawood cells override openedx-forum only to reach the Typesense search fix in 0.4.7 (openedx/forum#289), past edx-platform release/verawood's 0.4.2.post1 pin. 0.5.0 stops routing the forum HTTP API unless FORUM_ENABLE_HTTP_API is set, and 0.6.0 adds migration 0006 (moderation audit log, spam fields) that no edx-platform branch pins yet. Stay on the 0.4.x line until release/verawood itself moves. The rule matches on the current version so a cell that already pins 0.5 or later keeps updating."
+    },
+    {
+      "matchFileNames": ["deployments/mit-ol/build_manifest.yaml"],
+      "matchPackageNames": ["edx-django-utils"],
+      "matchCurrentVersion": "8.1.0",
+      "enabled": false,
+      "description": "The ulmo xpro cell runs Python 3.11, and edx-django-utils 8.2.0 onward requires Python 3.12, so that cell stays on 8.1.0. The verawood cells also match until they are bumped to 8.2.1 by hand (#457); after that the ulmo cell is the only 8.1.0 pin. Delete this rule along with the ulmo cell when xPRO moves to Verawood in production."
     }
   ]
 }
