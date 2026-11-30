@@ -680,6 +680,59 @@ class TestHelmChartsWaitForTheirRepo:
             )
 
 
+class TestHelmChartsArePinnedForRenovate:
+    """Every helm_resource pins a version that Renovate can see and bump.
+
+    An install without ``--version`` takes whatever the repo serves (valkey
+    chart 1.0.0 broke local dev that way). A version constant whose
+    ``# renovate:`` comment is missing, misplaced or names the wrong repo is
+    pinned but never bumped. Neither failure shows up anywhere else.
+    """
+
+    @staticmethod
+    def _renovate_matches(star: str) -> dict[str, dict[str, str]]:
+        """Apply renovate.json's lehrer-core.star regex, keyed by constant name."""
+        config = json.loads((_paths.repo_root() / "renovate.json").read_text())
+        (manager,) = [
+            m
+            for m in config["customManagers"]
+            if any("lehrer-core" in p for p in m["managerFilePatterns"])
+        ]
+        # Renovate's matchStrings are JS regexes; Python spells named groups (?P<.
+        (pattern,) = manager["matchStrings"]
+        pattern = pattern.replace("(?<", "(?P<")
+        # Re-anchor on the constant's name, which the JS pattern leaves unnamed.
+        pattern = pattern.replace(r"\n[A-Z_]+ = ", r"\n(?P<constant>[A-Z_]+) = ")
+        return {m["constant"]: m.groupdict() for m in re.finditer(pattern, star)}
+
+    def test_every_chart_install_pins_a_renovate_tracked_version(self) -> None:
+        star = (_paths.local_dev_dir() / "lehrer-core.star").read_text()
+        repo_urls = dict(re.findall(r'helm_repo\(\s*"([\w-]+)",\s*"([^"]+)"', star))
+        installs = re.findall(
+            r'helm_resource\(\s*"([\w-]+)",\s*"([\w-]+)/([\w-]+)",(.*?)\n\s*\)',
+            star,
+            re.S,
+        )
+        constants = set(re.findall(r"^([A-Z_]+_CHART_VERSION) = ", star, re.M))
+        tracked = self._renovate_matches(star)
+
+        assert installs, "no helm_resource(...) calls parsed out of lehrer-core.star"
+        assert constants == set(tracked), (
+            "every *_CHART_VERSION needs a `# renovate:` comment on the line above"
+        )
+        pinned = set()
+        for name, repo, chart, args in installs:
+            version = re.search(r'"--version",\s*([A-Z_]+_CHART_VERSION)', args)
+            assert version, f"{name} installs {repo}/{chart} without --version"
+            constant = version.group(1)
+            assert tracked[constant]["depName"] == chart, f"{name}: depName"
+            assert tracked[constant]["registryUrl"] == repo_urls[repo], (
+                f"{name}: registryUrl differs from helm_repo({repo!r}, ...)"
+            )
+            pinned.add(constant)
+        assert pinned == constants, "a *_CHART_VERSION constant is not used"
+
+
 class TestMigrationJobsDoNotRetry:
     """MariaDB DDL is not transactional, so a Job-level retry compounds damage.
 
