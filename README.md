@@ -670,15 +670,19 @@ uv run lehrer build platform --cell mit-ol/master/mitxonline \
 The codejail service provides sandboxed Python execution for running student code:
 
 ```bash
-uv run lehrer build codejail --release-name master          # Python 3.12
-uv run lehrer build codejail --release-name sumac           # Python 3.11
-uv run lehrer build codejail --release-name master --python-version 3.11
+uv run lehrer build codejail --release-name verawood \
+  --codejail-config ./deployments/generic/codejail_config \
+  --build-manifest ./deployments/mit-ol/build_manifest.yaml   # Python from release_python
+uv run lehrer build codejail --release-name master \
+  --codejail-config ./deployments/generic/codejail_config \
+  --python-version 3.11
 
 # Raw form:
-dagger call codejail build --release-name master
+dagger call codejail build --release-name master \
+  --codejail-config ./deployments/generic/codejail_config
 ```
 
-Codejail automatically installs the appropriate edx-platform sandbox requirements based on the release.
+The Python version is `--python-version` if given, then the manifest's `release_python` entry for the release when `--build-manifest` is passed, then 3.12 for master and 3.11 for named releases. The sandbox requirements for master come from [openedx/codejail-service `requirements/sandbox`](https://github.com/openedx/codejail-service/tree/main/requirements/sandbox). Named releases (quince through verawood) use the frozen export at the last openedx-platform commit that carried `requirements/edx-sandbox`.
 
 ### Building the edx-notes Service
 
