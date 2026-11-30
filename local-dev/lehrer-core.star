@@ -45,6 +45,17 @@
 
 load("ext://helm_resource", "helm_resource", "helm_repo")
 
+# Chart versions are pinned because an unpinned install takes whatever the
+# repo serves, and valkey-helm 1.0.0 broke `lehrer dev start` that way. The
+# `# renovate:` comments feed the customManager in renovate.json, which opens
+# a PR for each new release; keep each one directly above its constant.
+# renovate: datasource=helm registryUrl=https://helm.mariadb.com/mariadb-operator depName=mariadb-operator
+MARIADB_OPERATOR_CHART_VERSION = "26.10.2"
+# renovate: datasource=helm registryUrl=https://mongodb.github.io/helm-charts depName=community-operator
+MONGODB_OPERATOR_CHART_VERSION = "0.13.0"
+# renovate: datasource=helm registryUrl=https://valkey.io/valkey-helm/ depName=valkey
+VALKEY_CHART_VERSION = "1.0.0"
+
 def _dev_hosts(frontend_dir):
     """Return the deployment's local-dev hostname declarations.
 
@@ -300,7 +311,13 @@ def setup(cfg):
             "mariadb-operator",
             "mariadb/mariadb-operator",
             namespace="mariadb-operator",
-            flags=["--values", helm_values("mariadb-operator-values.yaml"), "--create-namespace"],
+            flags=[
+                "--values",
+                helm_values("mariadb-operator-values.yaml"),
+                "--create-namespace",
+                "--version",
+                MARIADB_OPERATOR_CHART_VERSION,
+            ],
             resource_deps=["mariadb"],
             labels=["infra"],
         )
@@ -329,7 +346,13 @@ def setup(cfg):
             "mongodb-operator",
             "mongodb/community-operator",
             namespace="mongodb-operator",
-            flags=["--values", helm_values("mongodb-operator-values.yaml"), "--create-namespace"],
+            flags=[
+                "--values",
+                helm_values("mongodb-operator-values.yaml"),
+                "--create-namespace",
+                "--version",
+                MONGODB_OPERATOR_CHART_VERSION,
+            ],
             resource_deps=["mongodb"],
             labels=["infra"],
         )
@@ -356,7 +379,13 @@ def setup(cfg):
             "redis",
             "valkey/valkey",
             namespace=namespace,
-            flags=["--values", helm_values("valkey-values.yaml"), "--create-namespace"],
+            flags=[
+                "--values",
+                helm_values("valkey-values.yaml"),
+                "--create-namespace",
+                "--version",
+                VALKEY_CHART_VERSION,
+            ],
             resource_deps=["valkey"],
             labels=["infra"],
         )

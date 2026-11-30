@@ -12,6 +12,15 @@
       ],
       "datasourceTemplate": "pypi",
       "versioningTemplate": "pep440"
+    },
+    {
+      "customType": "regex",
+      "description": "Helm chart versions pinned in local-dev/lehrer-core.star, each under a `# renovate:` comment naming its chart repo.",
+      "managerFilePatterns": ["/^local-dev/lehrer-core\\.star$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) registryUrl=(?<registryUrl>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+ = \"(?<currentValue>[^\"]+)\""
+      ],
+      "versioningTemplate": "helm"
     }
   ],
   "packageRules": [
