@@ -4051,10 +4051,6 @@ class AqueductSettings(BaseSettings):
         default=True,
         description=".. toggle_name: USE_EXTRACTED_VIDEO_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted Video XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
     )
-    USE_EXTRACTED_WORD_CLOUD_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_WORD_CLOUD_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted Word Cloud XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
     USE_I18N: bool = Field(default=True)
     USE_TZ: bool = Field(default=True)
     VERIFY_STUDENT: Annotated[dict[str, Any], NoDecode] = Field(
