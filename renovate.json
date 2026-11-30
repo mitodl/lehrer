@@ -53,15 +53,16 @@
     {
       "matchFileNames": ["deployments/mit-ol/build_manifest.yaml"],
       "matchPackageNames": ["openedx-forum"],
+      "matchCurrentVersion": "<0.5",
       "allowedVersions": "<0.5",
-      "description": "The verawood cells override openedx-forum only to reach the Typesense search fix in 0.4.7 (openedx/forum#289), past edx-platform release/verawood's 0.4.2.post1 pin. 0.5.0 stops routing the forum HTTP API unless FORUM_ENABLE_HTTP_API is set, and 0.6.0 adds migration 0006 (moderation audit log, spam fields) that no edx-platform branch pins yet. Stay on the 0.4.x line until release/verawood itself moves."
+      "description": "The verawood cells override openedx-forum only to reach the Typesense search fix in 0.4.7 (openedx/forum#289), past edx-platform release/verawood's 0.4.2.post1 pin. 0.5.0 stops routing the forum HTTP API unless FORUM_ENABLE_HTTP_API is set, and 0.6.0 adds migration 0006 (moderation audit log, spam fields) that no edx-platform branch pins yet. Stay on the 0.4.x line until release/verawood itself moves. The rule matches on the current version so a cell that already pins 0.5 or later keeps updating."
     },
     {
       "matchFileNames": ["deployments/mit-ol/build_manifest.yaml"],
       "matchPackageNames": ["edx-django-utils"],
       "matchCurrentVersion": "8.1.0",
       "enabled": false,
-      "description": "The ulmo xpro cell runs Python 3.11, and edx-django-utils 8.2.0 onward requires Python 3.12, so that cell stays on 8.1.0. The verawood cells are on a newer version and are not matched. Delete this rule along with the ulmo cell when xPRO moves to Verawood in production."
+      "description": "The ulmo xpro cell runs Python 3.11, and edx-django-utils 8.2.0 onward requires Python 3.12, so that cell stays on 8.1.0. The verawood cells also match until they are bumped to 8.2.1 by hand (#457); after that the ulmo cell is the only 8.1.0 pin. Delete this rule along with the ulmo cell when xPRO moves to Verawood in production."
     }
   ]
 }
