@@ -2,13 +2,14 @@
 # valkey/valkey — Valkey (Redis-compatible) broker for local dev.
 #
 # This is the valkey.io chart, not Bitnami's. Its schema has no `architecture`
-# or top-level `persistence` key, and no `master:` section — those are Bitnami
-# names, and unknown keys are silently ignored rather than rejected, so values
-# written against the wrong schema look applied but do nothing.
+# key and no `master:` section — those are Bitnami names, and unknown keys are
+# silently ignored rather than rejected, so values written against the wrong
+# schema look applied but do nothing.
 #
 # Standalone is the default (`replica.enabled: false`), and in that mode the
-# chart renders a Deployment whose /data comes from `dataStorage` — a PVC when
-# enabled, an emptyDir when not.
+# chart renders a Deployment whose /data comes from `persistence` — a PVC when
+# enabled, an emptyDir when not. Chart 1.0 renamed `dataStorage` to
+# `persistence` and refuses to render while the old key is set.
 #
 # The rendered Service is named `<release>-valkey`. lehrer-core.star installs
 # this under the release name "redis", so the in-cluster host is
@@ -18,13 +19,19 @@
 auth:
   enabled: false
 
-dataStorage:
+persistence:
   # Matches the chart default, set explicitly so the ephemeral broker reads as
   # a decision rather than an oversight: local dev gains nothing from a Celery
   # queue that survives a restart, and the predecessor to this file asked for a
   # PVC under Bitnami key names that this chart ignored, so no environment has
   # ever actually had one.
   enabled: false
+
+# Chart 1.0 defaults standalone to Recreate so a ReadWriteOnce volume can move
+# between pods. There is no volume here, and moving an existing 0.x release
+# from RollingUpdate to Recreate under Helm 4's server-side apply fails with
+# `spec.strategy.rollingUpdate: Forbidden`.
+deploymentStrategy: RollingUpdate
 
 resources:
   requests:
