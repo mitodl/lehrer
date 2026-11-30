@@ -3,8 +3,10 @@
 import shlex
 
 import dagger
+import yaml
 from dagger import dag, function, object_type
 
+from lehrer.core.build_manifest import BuildManifest
 from lehrer.core.pip_compile_bridge import python_deps_install_script
 
 # openedx-platform 3ae28f70ba5 ("feat!: remove local codejail") deleted
@@ -38,6 +40,7 @@ class OpenedxCodejail:
         release_name: str = "master",
         python_version: str | None = None,
         codejail_config: dagger.Directory | None = None,
+        build_manifest: dagger.File | None = None,
     ) -> dagger.Container:
         """Build codejail service container
 
@@ -46,8 +49,11 @@ class OpenedxCodejail:
 
         Args:
             release_name: Open edX release name (e.g., master, sumac, redwood)
-            python_version: Python version to use (defaults: master=3.12, others=3.11)
+            python_version: Python version to use (default: the manifest's
+                release_python for this release, else master=3.12, others=3.11)
             codejail_config: Directory containing 01-sandbox sudoers file
+            build_manifest: Optional ``build_manifest.yaml``, read only for
+                its ``release_python`` map
 
 
         Returns:
@@ -57,6 +63,7 @@ class OpenedxCodejail:
             release_name=release_name,
             python_version=python_version,
             codejail_config=codejail_config,
+            build_manifest=build_manifest,
         )
 
     async def _build(
@@ -64,6 +71,7 @@ class OpenedxCodejail:
         release_name: str = "master",
         python_version: str | None = None,
         codejail_config: dagger.Directory | None = None,
+        build_manifest: dagger.File | None = None,
     ) -> dagger.Container:
         """Assemble the codejail container (shared by ``build`` and ``test``).
 
@@ -79,7 +87,14 @@ class OpenedxCodejail:
                 "(e.g. --codejail-config /path/to/codejail_config)"
             )
 
-        # Auto-detect Python version if not specified
+        # Explicit arg > manifest release_python > 3.12-for-master/3.11 fallback,
+        # the same order the platform build uses. A release's sandbox pins
+        # follow its Python floor (verawood's need 3.12).
+        if python_version is None and build_manifest is not None:
+            manifest = BuildManifest.model_validate(
+                yaml.safe_load(await build_manifest.contents())
+            )
+            python_version = manifest.release_python.get(release_name)
         if python_version is None:
             python_version = "3.12" if release_name == "master" else "3.11"
 
@@ -269,6 +284,7 @@ class OpenedxCodejail:
         python_version: str | None = None,
         codejail_config: dagger.Directory | None = None,
         test_paths: list[str] | None = None,
+        build_manifest: dagger.File | None = None,
     ) -> str:
         """Run the codejailservice test suite inside the built image.
 
@@ -279,10 +295,11 @@ class OpenedxCodejail:
 
         Args:
             release_name: Open edX release name (e.g., master, sumac, redwood).
-            python_version: Python version (defaults: master=3.12, others=3.11).
+            python_version: Python version (default: as for ``build``).
             codejail_config: Directory containing the 01-sandbox sudoers file.
             test_paths: pytest target paths (default: auto-discover from the repo
                 root at ``/codejail``).
+            build_manifest: Optional ``build_manifest.yaml`` (see ``build``).
 
         Returns:
             The pytest stdout (a failing suite exits non-zero and fails the call).
@@ -291,6 +308,7 @@ class OpenedxCodejail:
             release_name=release_name,
             python_version=python_version,
             codejail_config=codejail_config,
+            build_manifest=build_manifest,
         )
         # Install as root (system site-packages), then drop back to the
         # non-root `debian` user the service actually runs as, so the suite
