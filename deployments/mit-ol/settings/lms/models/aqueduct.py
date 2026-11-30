@@ -550,10 +550,6 @@ class AqueductSettings(BaseSettings):
         default=False,
         description="Dashboard search feature\n.. toggle_name: settings.ENABLE_DASHBOARD_SEARCH\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: When enabled, this adds a Search Your Courses widget on the dashboard page for searching\ncourseware data.\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2015-01-29\n.. toggle_warning: In order to get this working, your courses data should be indexed in Elasticsearch.\n.. toggle_tickets: https://github.com/openedx/edx-platform/pull/6506",  # noqa: E501
     )
-    ENABLE_DEBUG_RUN_PYTHON: bool = Field(
-        default=False,
-        description="Turn on a page that lets staff enter Python code to be run in the\nsandbox, for testing whether it's enabled properly.",  # noqa: E501
-    )
     ENABLE_DISCUSSION_EMAIL_DIGEST: bool = Field(
         default=False,
         description=".. toggle_name: settings.ENABLE_DISCUSSION_EMAIL_DIGEST\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: Set this to True if you want the discussion digest emails\nenabled automatically for new users. This will be set on all new account\nregistrations.\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2014-08-19\n.. toggle_target_removal_date: None\n.. toggle_warning: It is not recommended to enable this feature if ENABLE_DISCUSSION_HOME_PANEL is not enabled,\nsince subscribers who receive digests in that case will only be able to unsubscribe via links embedded in\ntheir emails, and they will have no way to resubscribe.\n.. toggle_tickets: https://github.com/openedx/edx-platform/pull/4891",  # noqa: E501
