@@ -7,6 +7,19 @@ from dagger import dag, function, object_type
 
 from lehrer.core.pip_compile_bridge import python_deps_install_script
 
+# openedx-platform 3ae28f70ba5 ("feat!: remove local codejail") deleted
+# requirements/edx-sandbox. Its parent is the last commit that still carries
+# the frozen per-release exports (quince through verawood).
+EDX_SANDBOX_RELEASES_URL = (
+    "https://raw.githubusercontent.com/openedx/openedx-platform/"
+    "f6c4a7f3898f05b09394efa26bf2905f0e848a54/requirements/edx-sandbox/releases"
+)
+# Where the master sandbox requirements moved: a standalone uv project.
+CODEJAIL_SERVICE_SANDBOX_URL = (
+    "https://raw.githubusercontent.com/openedx/codejail-service/main/"
+    "requirements/sandbox"
+)
+
 
 @object_type
 class OpenedxCodejail:
@@ -191,49 +204,29 @@ class OpenedxCodejail:
             ]
         ).with_exec(["pip", "install", "--no-cache-dir", "gunicorn"])
 
-        # Install edx-platform sandbox requirements in virtualenv.
+        # Install the sandbox requirements in the virtualenv.
         #
-        # Named releases haven't picked up the pip-compile -> uv migration
-        # and keep publishing a per-release export; read it directly as
-        # before. master's sandbox is now its own standalone uv project
-        # (requirements/edx-sandbox/{pyproject.toml,uv.lock}), with
-        # requirements/edx-sandbox/base.txt kept only as a temporary
-        # machine-generated compat export slated for removal once known
-        # consumers (including this one) stop reading it -- see
-        # openedx/public-engineering#552. Try the compat export first (fast,
-        # no uv needed) and fall back to a uv sync of the sub-project once
-        # it's gone, so this keeps working across that removal without a
-        # lehrer change. --inexact on that sync is required: codejailservice's
-        # own requirements/base.txt and gunicorn (installed above, into this
-        # same /sandbox/venv) aren't part of the sandbox project's uv.lock, and
-        # a plain sync would prune them back out, leaving the image without
-        # its gunicorn entrypoint.
+        # Named releases read their frozen per-release export. master syncs
+        # codejail-service's sandbox uv project. --inexact on that sync is
+        # required: codejailservice's own requirements/base.txt and gunicorn
+        # (installed above, into this same /sandbox/venv) aren't part of the
+        # sandbox project's uv.lock, and a plain sync would prune them back
+        # out, leaving the image without its gunicorn entrypoint.
         if release_name != "master":
-            sandbox_req_url = (
-                "https://raw.githubusercontent.com/openedx/edx-platform/master/"
-                f"requirements/edx-sandbox/releases/{release_name}.txt"
-            )
+            sandbox_req_url = f"{EDX_SANDBOX_RELEASES_URL}/{release_name}.txt"
             install_sandbox_reqs = (
                 f"pip install --no-cache-dir -r {shlex.quote(sandbox_req_url)}"
             )
         else:
-            sandbox_base_url = (
-                "https://raw.githubusercontent.com/openedx/edx-platform/master/"
-                "requirements/edx-sandbox"
-            )
+            pyproject_url = f"{CODEJAIL_SERVICE_SANDBOX_URL}/pyproject.toml"
+            lock_url = f"{CODEJAIL_SERVICE_SANDBOX_URL}/uv.lock"
             install_sandbox_reqs = (
                 "set -eu && "
-                "if curl -fsSL -o /tmp/edx_sandbox.txt "
-                f"{shlex.quote(sandbox_base_url + '/base.txt')}; then "
-                "pip install --no-cache-dir -r /tmp/edx_sandbox.txt; "
-                "else "
-                "mkdir -p /tmp/edx-sandbox-uv && cd /tmp/edx-sandbox-uv && "
-                "curl -fsSL -o pyproject.toml "
-                f"{shlex.quote(sandbox_base_url + '/pyproject.toml')} && "
-                f"curl -fsSL -o uv.lock {shlex.quote(sandbox_base_url + '/uv.lock')} && "
+                "mkdir -p /tmp/sandbox-uv && cd /tmp/sandbox-uv && "
+                f"curl -fsSL -o pyproject.toml {shlex.quote(pyproject_url)} && "
+                f"curl -fsSL -o uv.lock {shlex.quote(lock_url)} && "
                 "pip install --quiet uv && "
-                "uv sync --locked --active --no-install-project --inexact; "
-                "fi"
+                "uv sync --locked --active --no-install-project --inexact"
             )
 
         container = container.with_exec(
