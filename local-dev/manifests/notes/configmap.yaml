@@ -21,9 +21,7 @@ data:
   DB_PORT: "3306"
 
   # Search on Meilisearch (local-dev/manifests/search/meilisearch.yaml).
-  # env_config.py only takes the Meilisearch path with Elasticsearch
-  # disabled. MEILISEARCH_API_KEY comes from openedx-secrets.
-  ELASTICSEARCH_DSL_DISABLED: "true"
+  # MEILISEARCH_API_KEY comes from openedx-secrets.
   MEILISEARCH_ENABLED: "true"
   MEILISEARCH_URL: "http://meilisearch.openedx.svc.cluster.local:7700"
 

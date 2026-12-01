@@ -27,26 +27,23 @@ REQUIRED_ENV_VARS = [
     "OAUTH_CLIENT_SECRET",
 ]
 
-# Search backend selection. notesapi/v1/views/__init__.py resolves the search
-# view from these two flags: Elasticsearch when ES_DISABLED is false,
-# Meilisearch when it is true and MEILISEARCH_ENABLED is true, otherwise a
-# LIKE query over the Note model in the application database.
-ES_DISABLED = os.environ.get("ELASTICSEARCH_DSL_DISABLED", "false").lower() == "true"
+# Search backend selection. notesapi/v1/views/__init__.py serves Elasticsearch
+# unless ES_DISABLED is true, then Meilisearch when MEILISEARCH_ENABLED is
+# true, otherwise a LIKE query over the Note model in the application
+# database. lehrer deployments don't run Elasticsearch, so ES_DISABLED is
+# fixed here rather than read from the environment.
+ES_DISABLED = True
 MEILISEARCH_ENABLED = os.environ.get("MEILISEARCH_ENABLED", "false").lower() == "true"
 
-if MEILISEARCH_ENABLED and not ES_DISABLED:
-    # views/__init__.py only consults MEILISEARCH_ENABLED inside its
-    # ES_DISABLED branch, so this combination silently keeps serving
-    # Elasticsearch. Refuse it rather than let the deployment believe it
-    # switched.
+if os.environ.get("ELASTICSEARCH_DSL_DISABLED", "true").lower() != "true":
+    # Refuse a deployment that still asks for Elasticsearch rather than
+    # quietly serving it the database search.
     msg = (
-        "MEILISEARCH_ENABLED requires ELASTICSEARCH_DSL_DISABLED=true; "
-        "Meilisearch is only consulted when Elasticsearch is disabled."
+        "Elasticsearch is not supported for notes; unset "
+        "ELASTICSEARCH_DSL_DISABLED and use MEILISEARCH_ENABLED instead."
     )
     raise ImproperlyConfigured(msg)
 
-if not ES_DISABLED:
-    REQUIRED_ENV_VARS.append("ELASTICSEARCH_DSL_HOST")
 if MEILISEARCH_ENABLED:
     REQUIRED_ENV_VARS.append("MEILISEARCH_API_KEY")
 
@@ -94,31 +91,16 @@ DB_OVERRIDES = {
 for override, value in DB_OVERRIDES.items():
     DATABASES["default"][override] = value
 
-# Elasticsearch Configuration
-if not ES_DISABLED:
-    ELASTICSEARCH_DSL = {
-        "default": {
-            "hosts": os.environ["ELASTICSEARCH_DSL_HOST"],
-            "port": int(os.environ.get("ELASTICSEARCH_DSL_PORT", "9200")),
-            "use_ssl": os.environ.get("ELASTICSEARCH_DSL_USE_SSL", "false").lower()
-            == "true",
-            "verify_certs": os.environ.get(
-                "ELASTICSEARCH_DSL_VERIFY_CERTS", "true"
-            ).lower()
-            == "true",
-        }
-    }
-else:
-    ELASTICSEARCH_DSL = {}
-    # notesserver.settings.common sets its own ES_DISABLED = False at import
-    # time, so the star-import above has already put ES_APPS into
-    # INSTALLED_APPS regardless of what this module decides. Left there,
-    # django_elasticsearch_dsl's AppConfig.ready() installs RealTimeSignalProcessor
-    # on Note save/delete. That is inert today only because NoteDocument is
-    # reachable solely through views/elasticsearch.py, which is not imported
-    # when ES is off -- an accident of import order, not a guarantee. Drop the
-    # apps so no signal handler is registered in the first place.
-    INSTALLED_APPS = [app for app in INSTALLED_APPS if app not in ES_APPS]  # noqa: F405
+ELASTICSEARCH_DSL = {}
+# notesserver.settings.common sets its own ES_DISABLED = False at import
+# time, so the star-import above has already put ES_APPS into
+# INSTALLED_APPS. Left there, django_elasticsearch_dsl's AppConfig.ready()
+# installs RealTimeSignalProcessor on Note save/delete. That is inert today
+# only because NoteDocument is reachable solely through
+# views/elasticsearch.py, which is not imported when ES is off -- an accident
+# of import order, not a guarantee. Drop the apps so no signal handler is
+# registered in the first place.
+INSTALLED_APPS = [app for app in INSTALLED_APPS if app not in ES_APPS]  # noqa: F405
 
 # Meilisearch Configuration
 if MEILISEARCH_ENABLED:
