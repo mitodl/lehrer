@@ -1209,7 +1209,10 @@ def setup(cfg):
         )
         if under_lms:
             # /apps/ on the LMS's own entrypoint, as production serves it.
-            # Traefik ranks the longer path above the LMS's catch-all "/".
+            # Traefik v2 ranks routers by the length of their rule string, not
+            # their path, so Path(`/ws`) would lose to the LMS's
+            # PathPrefix(`/`). An explicit priority puts every path here above
+            # that catch-all.
             mfe_port = int(dev_port) if mfe_hot_reload else 80
             mfe_paths = [("/apps/", "Prefix")]
             # Apps the site serves at the LMS root (dev-hosts.json rootApps),
@@ -1232,6 +1235,7 @@ def setup(cfg):
                     "annotations": {
                         "kubernetes.io/ingress.class": "traefik",
                         "traefik.ingress.kubernetes.io/router.entrypoints": "lms",
+                        "traefik.ingress.kubernetes.io/router.priority": "1000",
                     },
                 },
                 "spec": {"rules": [{"http": {"paths": [
