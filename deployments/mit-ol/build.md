@@ -126,6 +126,9 @@ dagger call mfe build-legacy-configured \
 Each deployment has its own Site Project under
 `deployments/mit-ol/mfe_slot_config/frontend/<deployment>/`.
 All three share components from `mfe_slot_config/frontend/shared/`.
+Each is served under the LMS host with its assets at `/apps/<deployment>-site/`,
+so the builds pass that as `--public-path`, as ol-infrastructure's
+`site_pipeline.py` does. A bundle built without it only works at `/`.
 
 ### MITx Online (mitxonline)
 
@@ -133,6 +136,7 @@ All three share components from `mfe_slot_config/frontend/shared/`.
 dagger call mfe build-site \
   --site-project ./deployments/mit-ol/mfe_slot_config/frontend/mitxonline \
   --shared-src   ./deployments/mit-ol/mfe_slot_config/frontend/shared \
+  --public-path  /apps/mitxonline-site/ \
   export --path ./dist/mitxonline
 ```
 
@@ -142,8 +146,11 @@ Dev server:
 dagger call mfe watch-site \
   --site-project ./deployments/mit-ol/mfe_slot_config/frontend/mitxonline \
   --shared-src   ./deployments/mit-ol/mfe_slot_config/frontend/shared \
+  --public-path  /apps/mitxonline-site/ \
   up --ports 8080:8080
 ```
+
+The app is then at http://localhost:8080/apps/instructor-dashboard/.
 
 ### MITx (mitx + mitx-staging)
 
@@ -153,6 +160,7 @@ One build artifact; `runtimeConfigJsonUrl` supplies environment-specific URLs at
 dagger call mfe build-site \
   --site-project ./deployments/mit-ol/mfe_slot_config/frontend/mitx \
   --shared-src   ./deployments/mit-ol/mfe_slot_config/frontend/shared \
+  --public-path  /apps/mitx-site/ \
   export --path ./dist/mitx
 ```
 
@@ -162,6 +170,7 @@ dagger call mfe build-site \
 dagger call mfe build-site \
   --site-project ./deployments/mit-ol/mfe_slot_config/frontend/xpro \
   --shared-src   ./deployments/mit-ol/mfe_slot_config/frontend/shared \
+  --public-path  /apps/xpro-site/ \
   export --path ./dist/xpro
 ```
 
