@@ -38,6 +38,8 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "CORS_ORIGIN_ALLOW_ALL",
         "CORS_ORIGIN_WHITELIST",
         "CELERY_TIMEZONE",
+        "ENABLE_CODEJAIL_REST_SERVICE",
+        "CODE_JAIL_REST_SERVICE_HOST",
         "LANGUAGES",
         "TIME_ZONE",
         "AUTHORING_API_URL",
@@ -50,6 +52,9 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "SOCIAL_AUTH_REDIRECT_IS_HTTPS",
         "SOCIAL_AUTH_EDX_OAUTH2_KEY",
         "SOCIAL_AUTH_EDX_OAUTH2_PUBLIC_URL_ROOT",
+        "TYPESENSE_URLS",
+        "TYPESENSE_API_KEY",
+        "TYPESENSE_COLLECTION_PREFIX",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -165,7 +170,11 @@ class TestStudioSettings:
 
 
 class _StudioWithAuthoringSchema(StudioSettingsMixin):
-    """The mixin plus the two fields the generated CMS model contributes."""
+    """The mixin plus the two fields a CMS model declares.
+
+    The setting is an operator-supplied trimmed value without ``SERVERS``, in
+    the shape verawood's ``cms.envs.production`` uses.
+    """
 
     AUTHORING_API_URL: str = Field(default="")
     SPECTACULAR_SETTINGS: dict[str, Any] = Field(
@@ -176,26 +185,33 @@ class _StudioWithAuthoringSchema(StudioSettingsMixin):
     )
 
 
+class _MasterStudioWithAuthoringSchema(_StudioWithAuthoringSchema):
+    """The generated model's shape (master's ``common.py``): a regex, no trim."""
+
+    SPECTACULAR_SETTINGS: dict[str, Any] = Field(
+        default_factory=lambda: {"SCHEMA_PATH_PREFIX": r"/api/(contentstore|authoring)"}
+    )
+
+
 def test_spectacular_servers_put_the_trimmed_prefix_back() -> None:
-    # The shape of the LMS Enrollment API schema: every path is under the prefix.
-    enrollment = {
-        "TITLE": "LMS",
-        "SCHEMA_PATH_PREFIX": "/api/enrollment",
-        "SCHEMA_PATH_PREFIX_TRIM": "/api/enrollment",
+    verawood_cms = {
+        "TITLE": "Authoring API",
+        "SCHEMA_PATH_PREFIX": "/api/contentstore",
+        "SCHEMA_PATH_PREFIX_TRIM": "/api/contentstore",
     }
     derived = spectacular_with_servers(
-        enrollment, "https://lms.example.com/", "LMS-enrollment"
+        verawood_cms, "https://studio.example.com/", "CMS-contentstore"
     )
     assert derived["SERVERS"] == [
         {
-            "url": "https://lms.example.com/api/enrollment",
-            "description": "LMS-enrollment",
+            "url": "https://studio.example.com/api/contentstore",
+            "description": "CMS-contentstore",
         },
-        {"url": "https://lms.example.com", "description": "Local"},
+        {"url": "https://studio.example.com", "description": "Local"},
     ]
-    assert derived["TITLE"] == "LMS"
+    assert derived["TITLE"] == "Authoring API"
     # A copy, so the caller has to assign it for the overlay to keep it.
-    assert "SERVERS" not in enrollment
+    assert "SERVERS" not in verawood_cms
 
 
 def test_spectacular_servers_read_the_prefix_not_the_trim_flag() -> None:
@@ -217,7 +233,10 @@ def test_spectacular_servers_read_the_prefix_not_the_trim_flag() -> None:
         {"SCHEMA_PATH_PREFIX": "/api/contentstore", "SCHEMA_PATH_PREFIX_TRIM": False},
         {"SCHEMA_PATH_PREFIX": "/api/contentstore"},
         {"SCHEMA_PATH_PREFIX": None, "SCHEMA_PATH_PREFIX_TRIM": True},
+        {"SCHEMA_PATH_PREFIX": r"/api/(contentstore|authoring)"},
+        {"SCHEMA_PATH_PREFIX": "/api/enrollment"},
     ],
+    ids=["trim-false", "no-trim", "no-prefix", "master-cms", "master-lms"],
 )
 def test_spectacular_servers_without_a_trimmed_prefix_offer_only_the_root(
     spectacular: dict[str, Any],
@@ -294,6 +313,18 @@ class TestSpectacularServers:
         )
         assert len(servers) == 2
 
+    def test_master_paths_resolve_on_the_root_and_public_servers(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("CMS_BASE_URL", "https://studio.example.com/")
+        monkeypatch.setenv("AUTHORING_API_URL", "https://api.example.com/authoring")
+        servers = _MasterStudioWithAuthoringSchema().SPECTACULAR_SETTINGS["SERVERS"]
+        # The regex is never turned into a server URL.
+        assert servers == [
+            {"url": "https://studio.example.com", "description": "Local"},
+            {"url": "https://api.example.com/authoring", "description": "Public"},
+        ]
+
     def test_the_derived_value_overrides_the_base(self) -> None:
         # django-aqueduct lets a field the base also carries through only when
         # it is in model_fields_set.
@@ -349,6 +380,28 @@ def test_theme_dirs_arrive_from_env_colon_separated(
         "/openedx/themes",
         "/extra/themes",
     ]
+
+
+class TestCodejailRestServiceFlag:
+    """Master's models no longer declare it; older cells sharing them still read it."""
+
+    def test_arrives_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("ENABLE_CODEJAIL_REST_SERVICE", "true")
+        assert ProductionSettingsMixin().ENABLE_CODEJAIL_REST_SERVICE is True
+
+    def test_is_left_to_the_base_while_unset(self) -> None:
+        fields_set = ProductionSettingsMixin().model_fields_set
+        assert "ENABLE_CODEJAIL_REST_SERVICE" not in fields_set
+        assert "CODE_JAIL_REST_SERVICE_HOST" not in fields_set
+
+    def test_host_arrives_from_env_as_a_string(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("CODE_JAIL_REST_SERVICE_HOST", "http://codejail:8000")
+        assert (
+            ProductionSettingsMixin().CODE_JAIL_REST_SERVICE_HOST
+            == "http://codejail:8000"
+        )
 
 
 class _GeneratedConsentAge(BaseSettings):
@@ -626,6 +679,17 @@ class TestDropUnservableSpectacularAssets:
         }
         apply_base_post_configure(merged, ProductionSettingsMixin())
         assert merged["SPECTACULAR_SETTINGS"] == {"TITLE": "Authoring API"}
+
+
+def test_typesense_settings_arrive_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The values local-dev's platform ConfigMaps and openedx-secrets supply.
+    monkeypatch.setenv("TYPESENSE_URLS", '["http://typesense:8108"]')
+    monkeypatch.setenv("TYPESENSE_API_KEY", "key")  # pragma: allowlist secret
+    monkeypatch.setenv("TYPESENSE_COLLECTION_PREFIX", "openedx_")
+    settings = ProductionSettingsMixin()
+    assert settings.TYPESENSE_URLS == ["http://typesense:8108"]
+    assert settings.TYPESENSE_API_KEY == "key"  # pragma: allowlist secret
+    assert settings.TYPESENSE_COLLECTION_PREFIX == "openedx_"
 
 
 def test_redirect_is_https_parses_false(monkeypatch: pytest.MonkeyPatch) -> None:

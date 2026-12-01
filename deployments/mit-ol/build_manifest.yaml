@@ -33,9 +33,9 @@ cells:
   theme_repo: https://github.com/mitodl/mitxonline-theme
   theme_branch: main
   packages:
-  - granian==2.8.7
+  - granian==2.8.9
   - django-redis==7.0.0
-  - ol-openedx-git-auto-export==0.11.0
+  - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
   - edx-username-changer==0.6.0
   - openedx-companion-auth==1.3.0
@@ -45,14 +45,14 @@ cells:
   - ol-openedx-course-outline-api==0.2.2
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
-  - ol-openedx-sentry==0.6.1
+  - ol-openedx-sentry==0.6.2
   - openedx-scorm-xblock==19.0.5
   - ol-social-auth==0.3.1
-  - pydantic-settings[yaml]==2.15.0
+  - pydantic-settings[yaml]==2.16.3
   - django-aqueduct==0.15.1
-  - ol-openedx-chat==0.7.0
-  - ol-openedx-chat-xblock==0.5.0
-  - ol-openedx-feedback==0.3.1
+  - ol-openedx-chat==0.7.1
+  - ol-openedx-chat-xblock==0.5.2
+  - ol-openedx-feedback==0.3.2
   - ol-openedx-lti-utilities==0.2.1
   - ol-openedx-events-handler==0.6.1
   - ol-openedx-course-sync
@@ -65,16 +65,16 @@ cells:
   - opentelemetry-instrumentation-mysqlclient
   - django-extensions
   - setuptools==81.0.0
-  - edx-sga==0.29.0
+  - edx-sga==0.31.0
   - invideoquiz-xblock==2.0.0
-  - ol-openedx-canvas-integration==0.9.1
+  - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-rapid-response-reports==0.6.2
-  - rapid-response-xblock==0.12.0
+  - rapid-response-xblock==0.12.2
   overrides:
   # Remove once https://github.com/openedx/edx-submissions/pull/366 merges
   - git+https://github.com/mitodl/edx-submissions.git@fix/xqueue-scale-points-earned#egg=edx-submissions
   - git+https://github.com/verificient/edx-proctoring-proctortrack.git@31c6c9923a51c903ae83760ecbbac191363aa2a2#egg=edx_proctoring_proctortrack
-  - lxml==6.1.3
+  - lxml==6.2.1
   - xmlsec==1.3.18
   - openai==2.54.0
   - ol-openedx-course-translations
@@ -86,26 +86,26 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: master
   packages:
-  - granian==2.8.7
+  - granian==2.8.9
   - django-redis==7.0.0
-  - edx-sga==0.29.0
+  - edx-sga==0.31.0
   - edx-sysadmin==0.5.1
   - invideoquiz-xblock==2.0.0
   - nodeenv>=1.7.0
-  - ol-openedx-canvas-integration==0.9.1
+  - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
-  - ol-openedx-git-auto-export==0.11.0
+  - ol-openedx-git-auto-export==0.15.0
   - ol-openedx-rapid-response-reports==0.6.2
-  - ol-openedx-sentry==0.6.1
+  - ol-openedx-sentry==0.6.2
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.15.0
+  - pydantic-settings[yaml]==2.16.3
   - django-aqueduct==0.15.1
-  - rapid-response-xblock==0.12.0
-  - ol-openedx-chat==0.7.0
-  - ol-openedx-chat-xblock==0.5.0
+  - rapid-response-xblock==0.12.2
+  - ol-openedx-chat==0.7.1
+  - ol-openedx-chat-xblock==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
   - opentelemetry-distro
   - opentelemetry-exporter-otlp-proto-http
@@ -117,7 +117,7 @@ cells:
   overrides:
   # Remove once https://github.com/openedx/edx-submissions/pull/366 merges
   - git+https://github.com/mitodl/edx-submissions.git@fix/xqueue-scale-points-earned#egg=edx-submissions
-  - lxml==6.1.3
+  - lxml==6.2.1
   - xmlsec==1.3.18
 - release: master
   deployment: mitx-staging
@@ -126,25 +126,25 @@ cells:
   theme_branch: master
   packages:
   - django-redis==7.0.0
-  - granian==2.8.7
-  - edx-sga==0.29.0
+  - granian==2.8.9
+  - edx-sga==0.31.0
   - edx-sysadmin==0.5.1
   - invideoquiz-xblock==2.0.0
   - nodeenv>=1.7.0
-  - ol-openedx-canvas-integration==0.9.1
+  - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
   - ol-openedx-course-structure-api==0.3.1
-  - ol-openedx-git-auto-export==0.11.0
+  - ol-openedx-git-auto-export==0.15.0
   - ol-openedx-logging==0.4.0
   - ol-openedx-rapid-response-reports==0.6.2
-  - ol-openedx-sentry==0.6.1
+  - ol-openedx-sentry==0.6.2
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.15.0
+  - pydantic-settings[yaml]==2.16.3
   - django-aqueduct==0.15.1
-  - rapid-response-xblock==0.12.0
-  - ol-openedx-chat==0.7.0
-  - ol-openedx-chat-xblock==0.5.0
+  - rapid-response-xblock==0.12.2
+  - ol-openedx-chat==0.7.1
+  - ol-openedx-chat-xblock==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
   - opentelemetry-distro
   - opentelemetry-exporter-otlp-proto-http
@@ -156,7 +156,7 @@ cells:
   overrides:
   # Remove once https://github.com/openedx/edx-submissions/pull/366 merges
   - git+https://github.com/mitodl/edx-submissions.git@fix/xqueue-scale-points-earned#egg=edx-submissions
-  - lxml==6.1.3
+  - lxml==6.2.1
   - xmlsec==1.3.18
 - release: ulmo
   deployment: xpro
@@ -164,9 +164,9 @@ cells:
   theme_repo: https://github.com/mitodl/mitxpro-theme
   theme_branch: ulmo
   packages:
-  - granian==2.8.7
+  - granian==2.8.9
   - django-redis==7.0.0
-  - ol-openedx-git-auto-export==0.11.0
+  - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
   - edx-username-changer==0.6.0
   - git+https://github.com/mitodl/ubcpi.git@master#egg=ubcpi-xblock
@@ -176,12 +176,12 @@ cells:
   - ol-openedx-course-export==0.5.0
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
-  - ol-openedx-sentry==0.6.1
+  - ol-openedx-sentry==0.6.2
   - ol-social-auth==0.3.1
   - openedx-scorm-xblock==19.0.5
-  - pydantic-settings[yaml]==2.15.0
-  - ol-openedx-chat==0.7.0
-  - ol-openedx-chat-xblock==0.5.0
+  - pydantic-settings[yaml]==2.16.3
+  - ol-openedx-chat==0.7.1
+  - ol-openedx-chat-xblock==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
   - opentelemetry-distro
   - opentelemetry-exporter-otlp-proto-http
@@ -195,7 +195,7 @@ cells:
   # OpenTelemetryBackend.create_span() fix in
   # https://github.com/openedx/edx-django-utils/pull/549 (released in 8.0.2).
   - edx-django-utils==8.1.0
-  - lxml==6.1.3
+  - lxml==6.2.1
   - xmlsec==1.3.18
 - release: verawood
   deployment: mitx
@@ -204,25 +204,28 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.7
+  - granian==2.8.9
   - django-redis==7.0.0
-  - ol-openedx-git-auto-export==0.11.0
+  - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
   - invideoquiz-xblock==2.0.0
   - nodeenv>=1.7.0
-  - ol-openedx-canvas-integration==0.9.1
+  - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
   - ol-openedx-rapid-response-reports==0.6.2
-  - ol-openedx-sentry==0.6.1
+  - ol-openedx-sentry==0.6.2
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.15.0
+  - pydantic-settings[yaml]==2.16.3
   - django-aqueduct==0.15.1
+  # Held at 0.12.0 while this release loads MathJax 2: 0.12.1+
+  # (mitodl/open-edx-plugins#969) reworks rapid.js for MathJax 4 and its
+  # MathJax 2 path is untested.
   - rapid-response-xblock==0.12.0
-  - ol-openedx-chat==0.7.0
-  - ol-openedx-chat-xblock==0.5.0
+  - ol-openedx-chat==0.7.1
+  - ol-openedx-chat-xblock==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
   - opentelemetry-distro
   - opentelemetry-exporter-otlp-proto-http
@@ -235,12 +238,12 @@ cells:
   # edx-platform pins 8.0.1 on this release branch, which predates the
   # OpenTelemetryBackend.create_span() fix in
   # https://github.com/openedx/edx-django-utils/pull/549 (released in 8.0.2).
-  - edx-django-utils==8.1.0
+  - edx-django-utils==8.2.1
   # Remove once https://github.com/openedx/edx-submissions/pull/366 merges
   - git+https://github.com/mitodl/edx-submissions.git@fix/xqueue-scale-points-earned#egg=edx-submissions
-  - lxml==6.1.3
+  - lxml==6.2.1
   - xmlsec==1.3.18
-  - edx-sga==0.29.0
+  - edx-sga==0.31.0
   # Typesense forum search is non-functional below 0.4.7 (openedx/forum#289).
   # edx-platform pins 0.4.2 on release/verawood; remove once the pin there
   # reaches 0.4.7.
@@ -252,25 +255,28 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.7
+  - granian==2.8.9
   - django-redis==7.0.0
   - edx-sysadmin==0.5.1
   - invideoquiz-xblock==2.0.0
   - nodeenv>=1.7.0
-  - ol-openedx-canvas-integration==0.9.1
+  - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
   - ol-openedx-course-structure-api==0.3.1
-  - ol-openedx-git-auto-export==0.11.0
+  - ol-openedx-git-auto-export==0.15.0
   - ol-openedx-logging==0.4.0
   - ol-openedx-rapid-response-reports==0.6.2
-  - ol-openedx-sentry==0.6.1
+  - ol-openedx-sentry==0.6.2
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.15.0
+  - pydantic-settings[yaml]==2.16.3
   - django-aqueduct==0.15.1
+  # Held at 0.12.0 while this release loads MathJax 2: 0.12.1+
+  # (mitodl/open-edx-plugins#969) reworks rapid.js for MathJax 4 and its
+  # MathJax 2 path is untested.
   - rapid-response-xblock==0.12.0
-  - ol-openedx-chat==0.7.0
-  - ol-openedx-chat-xblock==0.5.0
+  - ol-openedx-chat==0.7.1
+  - ol-openedx-chat-xblock==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
   - opentelemetry-distro
   - opentelemetry-exporter-otlp-proto-http
@@ -283,12 +289,12 @@ cells:
   # edx-platform pins 8.0.1 on this release branch, which predates the
   # OpenTelemetryBackend.create_span() fix in
   # https://github.com/openedx/edx-django-utils/pull/549 (released in 8.0.2).
-  - edx-django-utils==8.1.0
+  - edx-django-utils==8.2.1
   # Remove once https://github.com/openedx/edx-submissions/pull/366 merges
   - git+https://github.com/mitodl/edx-submissions.git@fix/xqueue-scale-points-earned#egg=edx-submissions
-  - lxml==6.1.3
+  - lxml==6.2.1
   - xmlsec==1.3.18
-  - edx-sga==0.29.0
+  - edx-sga==0.31.0
   # Typesense forum search is non-functional below 0.4.7 (openedx/forum#289).
   # edx-platform pins 0.4.2 on release/verawood; remove once the pin there
   # reaches 0.4.7.
@@ -299,25 +305,25 @@ cells:
   theme_repo: https://github.com/mitodl/mitxpro-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.7
+  - granian==2.8.9
   - django-redis==7.0.0
-  - ol-openedx-git-auto-export==0.11.0
+  - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
   - edx-username-changer==0.6.0
   - git+https://github.com/mitodl/ubcpi.git@master#egg=ubcpi-xblock
   - openedx-companion-auth==1.3.0
   - nodeenv>=1.7.0
-  - ol-openedx-checkout-external==0.3.0
+  - ol-openedx-checkout-external==0.3.1
   - ol-openedx-course-export==0.5.0
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
-  - ol-openedx-sentry==0.6.1
-  - ol-social-auth==0.3.0
+  - ol-openedx-sentry==0.6.2
+  - ol-social-auth==0.3.1
   - openedx-scorm-xblock==19.0.5
-  - pydantic-settings[yaml]==2.15.0
+  - pydantic-settings[yaml]==2.16.3
   - django-aqueduct==0.15.1
-  - ol-openedx-chat==0.7.0
-  - ol-openedx-chat-xblock==0.5.0
+  - ol-openedx-chat==0.7.1
+  - ol-openedx-chat-xblock==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
   - opentelemetry-distro
   - opentelemetry-exporter-otlp-proto-http
@@ -330,8 +336,8 @@ cells:
   # edx-platform pins 8.0.1 on this release branch, which predates the
   # OpenTelemetryBackend.create_span() fix in
   # https://github.com/openedx/edx-django-utils/pull/549 (released in 8.0.2).
-  - edx-django-utils==8.1.0
-  - lxml==6.1.3
+  - edx-django-utils==8.2.1
+  - lxml==6.2.1
   - xmlsec==1.3.18
   # Typesense forum search is non-functional below 0.4.7 (openedx/forum#289).
   # edx-platform pins 0.4.2 on release/verawood; remove once the pin there
