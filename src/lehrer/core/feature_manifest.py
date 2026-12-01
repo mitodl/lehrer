@@ -17,6 +17,7 @@ allowed to be reasoned about.
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -468,9 +469,19 @@ class AdoptionFile(BaseModel):
 
 def _slot_dest(entry: Any) -> str:
     if isinstance(entry, dict):
-        return entry["dest"]
+        return _normalize_dest(entry["dest"])
     source, _, dest = str(entry).partition(":")
-    return dest or source
+    return _normalize_dest(dest or source)
+
+
+def _normalize_dest(dest: str) -> str:
+    """The path a legacy build writes a slot file to.
+
+    ``build_legacy`` normalizes each destination before writing it, so
+    ``Widget.jsx`` and ``./Widget.jsx`` are one file and have to be one
+    target here too.
+    """
+    return posixpath.normpath(dest)
 
 
 def _list_identity(path: tuple[str, ...]) -> Callable[[Any], object] | None:
@@ -502,6 +513,37 @@ def merge_operations(
     with an identity merges by it: a matching entry is replaced whole and an
     unmatched one appended, defaults first. Any other list is a leaf.
     """
+    return _merge(base, _unique_entries(override, path), path)
+
+
+def _unique_entries(value: Any, path: tuple[str, ...]) -> Any:
+    """Collapse an override's repeated entries and refuse ones that differ.
+
+    Checks every identity-keyed list in the override, including ones the base
+    doesn't have yet, so a conflict can't be carried into a list that a later
+    merge rewrites into agreement.
+    """
+    if isinstance(value, dict) and not _is_lookup(value):
+        return {k: _unique_entries(v, (*path, k)) for k, v in value.items()}
+    identity = _list_identity(path) if isinstance(value, list) else None
+    if identity is None:
+        return value
+    keyed = _keyed(identity, path)
+    unique: dict[object, Any] = {}
+    for entry in value:
+        held = unique.setdefault(keyed(entry), entry)
+        if held != entry:
+            msg = (
+                f"{'.'.join(path)}: two entries for {keyed(entry)!r} "
+                f"differ: {held!r} vs {entry!r}"
+            )
+            raise FeatureManifestError(msg)
+    return list(unique.values())
+
+
+def _merge(
+    base: Mapping[str, Any], override: Mapping[str, Any], path: tuple[str, ...]
+) -> dict[str, Any]:
     merged = dict(base)
     for key, value in override.items():
         here = (*path, key)
@@ -516,24 +558,16 @@ def merge_operations(
             and not _is_lookup(value)
             and not _is_lookup(current)
         ):
-            merged[key] = merge_operations(current, value, here)
+            merged[key] = _merge(current, value, here)
         elif isinstance(current, list) and isinstance(value, list):
             identity = _list_identity(here)
             if identity is None:
                 merged[key] = value
             else:
                 keyed = _keyed(identity, here)
-                replacements: dict[object, Any] = {}
-                for entry in value:
-                    held = replacements.setdefault(keyed(entry), entry)
-                    if held != entry:
-                        msg = (
-                            f"{'.'.join(here)}: two entries for {keyed(entry)!r} "
-                            f"differ: {held!r} vs {entry!r}"
-                        )
-                        raise FeatureManifestError(msg)
+                replacements = {keyed(e): e for e in value}
                 kept = [replacements.pop(keyed(e), e) for e in current]
-                merged[key] = kept + [e for e in value if keyed(e) in replacements]
+                merged[key] = kept + list(replacements.values())
         else:
             merged[key] = value
     return merged
@@ -1131,7 +1165,7 @@ class Group:
         for item in assets.extra_slot_files:
             spec = item if isinstance(item, str) else item.resolve(release)
             source, _, dest = spec.partition(":")
-            dest = dest or source
+            dest = _normalize_dest(dest or source)
             if self.slot_dir is not None and not (self.slot_dir / source).is_file():
                 missing = (
                     "" if self.slot_dir.is_dir() else " (the directory does not exist)"
@@ -1176,7 +1210,9 @@ class Group:
         config = (self.baseline or BuildConfig()).mfe(mfe)
         for copy in config.resolve_extra_slot_files(release):
             origin, _, dest = copy.partition(":")
-            claims.add(("slot-file", mfe, dest or origin), _BASELINE, origin)
+            claims.add(
+                ("slot-file", mfe, _normalize_dest(dest or origin)), _BASELINE, origin
+            )
         for line in config.extra_npm_bundles:
             package, _, directory = line.partition("|")
             claims.add(("npm-bundle", mfe, directory), _BASELINE, package)

@@ -393,6 +393,25 @@ class TestConflicts:
         with pytest.raises(FeatureManifestError, match="build_config.yaml"):
             group.resolve("mxo-ci")
 
+    def test_slot_dests_conflict_after_normalizing(self) -> None:
+        definitions = [
+            _definition(
+                feature=name,
+                frontend_paths=["legacy"],
+                requires={"frontends": ["learning"]},
+                operations={
+                    "mfe_assets": {"learning": {"extra_slot_files": [slot_file]}}
+                },
+            )
+            for name, slot_file in (
+                ("a", "Footer.jsx:Widget.jsx"),
+                ("b", "ResponsiveCourseTabs.jsx:./Widget.jsx"),
+            )
+        ]
+        group = _group(definitions, {"mxo-ci": {"a": {}, "b": {}}})
+        with pytest.raises(FeatureManifestError, match="Widget.jsx"):
+            group.resolve("mxo-ci")
+
     def test_bootstrap_identities_conflict(self) -> None:
         group = self._two(
             {"bootstrap": {"waffle_flags": [{"name": "x.y", "everyone": True}]}},
@@ -489,6 +508,31 @@ class TestMergeAndSubstitute:
             "A.jsx",
             "Other.jsx:B.jsx",
         ]
+
+    def test_slot_dests_match_after_normalizing(self) -> None:
+        base = {"mfe_assets": {"m": {"extra_slot_files": ["A.jsx:Widget.jsx"]}}}
+        override = {"mfe_assets": {"m": {"extra_slot_files": ["B.jsx:./Widget.jsx"]}}}
+        merged = merge_operations(base, override)
+        assert merged["mfe_assets"]["m"]["extra_slot_files"] == ["B.jsx:./Widget.jsx"]
+
+    def test_a_list_new_to_the_base_is_checked_for_differing_entries(self) -> None:
+        override = {
+            "bootstrap": {
+                "waffle_flags": [
+                    {"name": "x.y", "everyone": True},
+                    {"name": "x.y", "everyone": False},
+                ]
+            }
+        }
+        with pytest.raises(FeatureManifestError, match="two entries for 'x.y' differ"):
+            merge_operations({}, override)
+
+    def test_identical_repeats_in_an_override_appear_once(self) -> None:
+        flag = {"name": "x.y", "everyone": True}
+        override = {"bootstrap": {"waffle_flags": [flag, flag]}}
+        for base in ({}, {"bootstrap": {"waffle_flags": [{"name": "a.b"}]}}):
+            merged = merge_operations(base, override)
+            assert merged["bootstrap"]["waffle_flags"].count(flag) == 1
 
     def test_whole_placeholder_keeps_its_type(self) -> None:
         assert substitute({"n": "${n}", "s": "x-${n}"}, {"n": 3}) == {
