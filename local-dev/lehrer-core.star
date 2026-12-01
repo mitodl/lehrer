@@ -698,14 +698,17 @@ def setup(cfg):
         # Hot reload serves the site from a host dev server instead, so the
         # compiled image and its Deployment are skipped for the duration.
         mfe_image = "openedx-mfe-" + active_site
-        tmp_dir = "/tmp/lehrer-mfe-dist/" + active_site
         # Under the LMS the bundle sits at its public path inside the image,
         # and a copy of its index.html at the root is what nginx's SPA
         # fallback serves for every other /apps/ route. That is the rewrite
         # Fastly does in production.
-        export_dir = tmp_dir + "/dist" + public_path.rstrip("/")
+        #
+        # A private directory per build, as for codejail and notes above: a
+        # fixed /tmp path would be one another local user could pre-create,
+        # and a fresh one leaves no previous bundle behind to clear out.
+        export_dir = '"$tmp"/dist' + public_path.rstrip("/")
         spa_index = (
-            " && cp " + export_dir + "/index.html " + tmp_dir + "/dist/index.html"
+            " && cp " + export_dir + '/index.html "$tmp"/dist/index.html'
             if under_lms else ""
         )
 
@@ -713,7 +716,8 @@ def setup(cfg):
             ref=mfe_image,
             command=(
                 "set -e && " +
-                "rm -rf " + tmp_dir + " && mkdir -p " + tmp_dir + " && " +
+                "tmp=$(mktemp -d \"${TMPDIR:-/tmp}/lehrer-mfe-XXXXXX\") && " +
+                "trap 'rm -rf \"$tmp\"' EXIT && " +
                 "dagger --progress=plain call mfe build-site" +
                 " --site-project " + site_dir +
                 shared_src_flag +
@@ -722,11 +726,11 @@ def setup(cfg):
                 spa_index + " && " +
                 # dagger export creates directories 0700, which the nginx
                 # worker cannot traverse once the bundle sits below /apps/.
-                "chmod -R a+rX " + tmp_dir + "/dist && " +
-                "cp " + local_dev + "/nginx-mfe.conf " + tmp_dir + "/nginx-mfe.conf && " +
+                'chmod -R a+rX "$tmp"/dist && ' +
+                "cp " + local_dev + '/nginx-mfe.conf "$tmp"/nginx-mfe.conf && ' +
                 "docker build -t $EXPECTED_REF" +
                 " -f " + local_dev + "/Dockerfile.mfe" +
-                " " + tmp_dir + " && " +
+                ' "$tmp" && ' +
                 push_and_prune
             ),
             deps=[site_dir] + mfe_deps_base,
