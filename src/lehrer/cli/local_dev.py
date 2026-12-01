@@ -794,7 +794,8 @@ def setup(*, deployment_config: str | None = None) -> None:
         "Start the dev environment with:\n"
         "    lehrer dev start\n\n"
         "Use a custom deployment config:\n"
-        f"    lehrer dev start --deployment-config {local_dev}/../deployments/mit-ol\n\n"
+        f"    lehrer dev start --deployment-config {local_dev}/../deployments/mit-ol"
+        " --deployment-name mitxonline\n\n"
         "The edxapp-provision Job creates a superuser once the stack is up:\n"
         f"    username {superuser.username}, password from {credential_origin}\n"
         f"    (from {config_dir.name}; start the stack with that same "
@@ -840,6 +841,18 @@ def start(
     _warn_on_stale_mariadb_secret_ref()
     _warn_on_uncollated_edxapp_database()
     _warn_on_stale_loadbalancer_ports()
+    # setup applies this once; applying it again here brings a cluster made
+    # before a traefik-config.yaml change up to date (e.g. the ExternalName
+    # routing --mfe-hot-reload needs). An unchanged apply is a no-op.
+    if _cluster_state() == "running":
+        run(
+            "kubectl",
+            "--context",
+            CONTEXT,
+            "apply",
+            "-f",
+            str(_paths.traefik_config()),
+        )
 
     tilt_args: list[str] = []
     if deployment_config is not None:

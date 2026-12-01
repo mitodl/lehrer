@@ -1289,6 +1289,11 @@ def _write_dev_hosts(deployment: Path, payload: dict) -> None:
     (shared / "dev-hosts.json").write_text(json.dumps(payload))
 
 
+def _origin(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 def _base_url_ports(deployment: Path) -> dict[str, int | None]:
     """Per site, the port in its dev baseUrl. None for a sub-path URL."""
     return {
@@ -1331,11 +1336,14 @@ class TestMFEDevServerPorts:
         self,
     ) -> None:
         # Only applies when the site owns a host; a sub-path baseUrl carries
-        # the LMS origin and has nothing to reconcile.
+        # the LMS origin, and the LMS's port.
         for deployment in _deployments():
             declared = _declared_ports(deployment)
+            lms = _origin(_dev_hosts(deployment)["lmsBaseUrl"])
             for site, base_port in _base_url_ports(deployment).items():
                 if base_port is None:
+                    continue
+                if _origin(_dev_hosts(deployment)["sites"][site]) == lms:
                     continue
                 assert base_port == declared[site], (
                     f"{deployment.name}/{site}: baseUrl points at {base_port} "
@@ -1354,6 +1362,28 @@ class TestMFEDevHostsAreTheOneSource:
     def test_every_site_has_a_dev_base_url(self) -> None:
         for deployment in _deployments():
             assert set(_dev_hosts(deployment)["sites"]) == _sites(deployment)
+
+    def test_deployment_sites_name_real_site_projects(self) -> None:
+        # lehrer-core.star serves the mapped site for a deployment with no
+        # site directory of its own, and fails the load on a dangling entry.
+        for deployment in _deployments():
+            mapping = _dev_hosts(deployment).get("deploymentSites", {})
+            assert set(mapping.values()) <= _sites(deployment), deployment.name
+
+    def test_root_apps_are_apps_the_site_builds(self) -> None:
+        # lehrer-core.star routes /<app> on the LMS to the site for each one,
+        # so an entry the site does not build routes to a blank shell.
+        for deployment in _deployments():
+            frontend = deployment / "mfe_slot_config" / "frontend"
+            root_apps = _dev_hosts(deployment).get("rootApps", {})
+            assert set(root_apps) <= _sites(deployment), deployment.name
+            for site, apps in root_apps.items():
+                body = (frontend / site / "site.config.build.tsx").read_text()
+                for app in apps:
+                    assert f'"@openedx/frontend-app-{app}"' in body, (
+                        f"{deployment.name}/{site} lists root app {app} but its "
+                        "build config does not import it"
+                    )
 
     def test_no_site_config_hardcodes_a_hostname(self) -> None:
         for deployment in _deployments():
@@ -1382,6 +1412,13 @@ class TestMITOLSiteProjectsAreServedFromTheLMSHost:
     Deployment-specific, not universal. Vanilla Open edX gives each MFE a host,
     which is what the generic deployment's build config describes.
     """
+
+    def test_dev_base_url_is_the_lms_origin(self) -> None:
+        # lehrer-core.star reads this equality as the sub-path topology and
+        # routes /apps/ on the LMS to the site, as production does.
+        hosts = _dev_hosts(_paths.repo_root() / "deployments/mit-ol")
+        for site, base_url in hosts["sites"].items():
+            assert base_url == hosts["lmsBaseUrl"], site
 
     def test_build_base_url_is_the_lms_origin(self) -> None:
         frontend = _paths.repo_root() / "deployments/mit-ol/mfe_slot_config/frontend"
@@ -1432,7 +1469,7 @@ class TestMFEDevHostnames:
             _paths.repo_root() / "deployments/mit-ol"
         )
         assert hostnames
-        assert set(hostnames.values()) == {"apps.local.openedx.io"}
+        assert set(hostnames.values()) == {"local.openedx.io"}
 
     def test_generic_stays_on_localhost(self) -> None:
         # The generic deployment must not depend on any name resolution.
