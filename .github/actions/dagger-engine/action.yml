@@ -10,7 +10,7 @@ description: >
 # the container ourselves is the only supported way to supply it.
 #
 # Why a mirror at all: every base image in src/lehrer/core (python, node,
-# debian, mongo, elasticsearch) is a bare Docker Hub reference, and each
+# debian, mongo) is a bare Docker Hub reference, and each
 # matrix cell runs on a fresh ephemeral runner with an empty layer store — so
 # every job pulls them again. Pulling that often from Docker Hub is both
 # rate-limit-prone and flaky; two runs of this repo's Dagger jobs have already
