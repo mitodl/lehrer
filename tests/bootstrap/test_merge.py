@@ -154,6 +154,11 @@ class TestMerge:
         with pytest.raises(ValueError, match="demo_course"):
             merge(_spec(demo_course={}), _spec(demo_course={"branch": "x"}))
 
+    def test_search_indices_requested_by_any_spec_are_kept(self) -> None:
+        merged = merge(_spec(search_indices={"forum": True}), _spec())
+        assert merged.search_indices.forum
+        assert not merge(_spec(), _spec()).search_indices.forum
+
 
 class TestFragment:
     def test_service_data_is_allowed(self) -> None:
@@ -178,7 +183,12 @@ class TestFragment:
             check_fragment(_spec(users=[user]))
 
     @pytest.mark.parametrize(
-        "fields", [{"migrate": [{"service": "lms"}]}, {"demo_course": {}}]
+        "fields",
+        [
+            {"migrate": [{"service": "lms"}]},
+            {"demo_course": {}},
+            {"search_indices": {"forum": True}},
+        ],
     )
     def test_operator_steps_are_refused(self, fields: dict[str, Any]) -> None:
         with pytest.raises(ValueError, match="may not declare"):

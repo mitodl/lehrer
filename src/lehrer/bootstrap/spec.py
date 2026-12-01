@@ -547,14 +547,24 @@ def merge(*specs: BootstrapSpec) -> BootstrapSpec:
 
     Lists concatenate and then go through the same identity checks as a
     single spec. ``demo_course`` is one value, so two specs that set it must
-    agree. The runner and ``lehrer features compile`` both call this, so the
-    two cannot disagree about what a set of specs means.
+    agree. A search index any spec asks for is created, since creating one
+    leaves existing indexes in place. The runner and ``lehrer features
+    compile`` both call this, so the two cannot disagree about what a set of
+    specs means.
     """
     combined: dict[str, Any] = {}
     for spec in specs:
         for field in BootstrapSpec.model_fields:
             value = getattr(spec, field)
-            if field == "demo_course":
+            if field == "search_indices":
+                held = combined.get(field, value)
+                combined[field] = SearchIndices(
+                    **{
+                        name: getattr(held, name) or getattr(value, name)
+                        for name in SearchIndices.model_fields
+                    }
+                )
+            elif field == "demo_course":
                 if value is None:
                     continue
                 if combined.get(field, value) != value:
@@ -583,8 +593,9 @@ FRAGMENT_FIELDS = frozenset(
         "waffle_flags",
     }
 )
-"""What a feature's fragment may declare. Migrations and the demo course are
-the operator's to schedule, not something one feature can add."""
+"""What a feature's fragment may declare. Migrations, search indexes and the
+demo course are the operator's to schedule, not something one feature can
+add."""
 
 
 def check_fragment(spec: BootstrapSpec) -> None:
@@ -596,8 +607,9 @@ def check_fragment(spec: BootstrapSpec) -> None:
     """
     extra = [
         field
-        for field in BootstrapSpec.model_fields
-        if field not in FRAGMENT_FIELDS and getattr(spec, field)
+        for field, info in BootstrapSpec.model_fields.items()
+        if field not in FRAGMENT_FIELDS
+        and getattr(spec, field) != info.get_default(call_default_factory=True)
     ]
     if extra:
         msg = f"a feature fragment may not declare {', '.join(extra)}"
