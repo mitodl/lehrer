@@ -1043,14 +1043,12 @@ def setup(cfg):
             "LOGOUT_URL=" + lms_url + "/logout",
             "REFRESH_ACCESS_TOKEN_ENDPOINT=" + lms_url + "/login_refresh",
             # The names the LMS sets (JWT_AUTH_COOKIE_HEADER_PAYLOAD and
-            # EDXMKTG_USER_INFO_COOKIE_NAME defaults). frontend-platform
-            # defaults the JWT one to "", which never matches, so every API
-            # call ends on a generic error page after a successful refresh.
+            # EDXMKTG_USER_INFO_COOKIE_NAME defaults). frontend-app-authoring's
+            # .env leaves these and CSRF_TOKEN_API_PATH empty, which matches
+            # no cookie and no endpoint.
             "ACCESS_TOKEN_COOKIE_NAME=edx-jwt-cookie-header-payload",  # pragma: allowlist secret
             "USER_INFO_COOKIE_NAME=edx-user-info",
             "LANGUAGE_PREFERENCE_COOKIE_NAME=openedx-language-preference",  # pragma: allowlist secret
-            # Unset, the CSRF prime request goes to the service root and gets
-            # HTML back, so every write fails while reads look fine.
             "CSRF_TOKEN_API_PATH=/csrf/api/v1/token",  # pragma: allowlist secret
             "SITE_NAME=Open edX",
             "DEPLOYMENT_NAME=" + deploy_name,
