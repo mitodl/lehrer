@@ -199,6 +199,28 @@ class TestMfeBuildInputs:
         ):
             group.mfe_build_inputs("mxo-ci", "learning", "master", "mitxonline")
 
+    def test_matches_the_compiled_input_when_features_repeat_an_input(self) -> None:
+        assets = {
+            "extra_slot_files": ["Footer.jsx:Widget.jsx", "Footer.jsx:./Widget.jsx"],
+            "extra_npm_bundles": ["@example/chat@^1|public/static/chat"],
+        }
+        definitions = [
+            _definition(
+                feature=name,
+                frontend_paths=["legacy"],
+                requires={"frontends": ["learning"]},
+                operations={"mfe_assets": {"learning": assets}},
+            )
+            for name in ("a", "b")
+        ]
+        group = _group(definitions, {"mxo-ci": {"a": {}, "b": {}}})
+        inputs = group.mfe_build_inputs("mxo-ci", "learning", "master", "mitxonline")
+        files = emit(group, group.resolve("mxo-ci"), "mit-ol")
+        compiled = yaml.safe_load(files["mfe_assets/learning.yaml"])
+        assert inputs.slot_files == compiled["extra_slot_files"]
+        assert inputs.npm_bundles == compiled["extra_npm_bundles"]
+        assert inputs.slot_specs() == ["Footer.jsx:Widget.jsx"]
+
 
 class _Dir:
     """Just enough of dagger.Directory: glob, file().contents(), exists()."""

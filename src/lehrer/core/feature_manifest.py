@@ -1245,6 +1245,10 @@ class Group:
         claims = _Claims(scope)
         self._claim_baseline(claims, mfe, release)
         inputs = LegacyBuildInputs()
+        # Keyed like merged_build_input, so a build gets the compiled input.
+        # The claims refuse two different values, so a repeat is the same one.
+        slots: dict[str, dict[str, str]] = {}
+        bundles: dict[str, dict[str, str]] = {}
         for adoption in adopted.values():
             definition = self.definitions[adoption.feature]
             where = f"{scope}: {adoption.feature}"
@@ -1266,10 +1270,12 @@ class Group:
             )
             for slot in assets["extra_slot_files"]:
                 claims.add(("slot-file", mfe, slot["dest"]), owner, slot["source"])
-                inputs.slot_files.append(slot)
+                slots.setdefault(slot["dest"], slot)
             for bundle in assets["extra_npm_bundles"]:
                 claims.add(("npm-bundle", mfe, bundle["target"]), owner, bundle["spec"])
-                inputs.npm_bundles.append(bundle)
+                bundles.setdefault(bundle["target"], bundle)
+        inputs.slot_files = list(slots.values())
+        inputs.npm_bundles = list(bundles.values())
         return inputs
 
     def _targets(
