@@ -106,11 +106,14 @@ the site is served depends on its dev `baseUrl` in that file:
   how ol-infrastructure deploys Site Projects: `/apps/<app>/...` on the LMS
   host serves the site, and its assets live under `/apps/<deployment>-site/`.
   Local dev routes `/apps/` on the LMS's port (8000) the same way, so open e.g.
-  http://local.openedx.io:8000/apps/instructor-dashboard/. Apps a site serves
-  at the LMS root instead (`rootApps` in `dev-hosts.json`, e.g. mitxonline's
+  http://localhost:8000/apps/instructor-dashboard/. Apps a site serves at the
+  LMS root instead (`rootApps` in `dev-hosts.json`, e.g. mitxonline's
   `/admin-console/` and `/gradebook/`) are routed there too. The compiled
   build uses the production `PUBLIC_PATH`, so a bundle that only works at `/`
-  fails here too.
+  fails here too. At startup the site loads `FRONTEND_SITE_CONFIG` from the
+  LMS (`configmap-lms.yaml`), which replaces the origins it was built with
+  (production's, or `dev-hosts.json`'s under hot reload) with the LMS's
+  `localhost:8000`. Use `localhost`, then: that is where you log in.
 - **A host of its own** (generic, vanilla Open edX). The compiled site is at
   `http://<site>.localhost:8090`, and the hot-reload dev server at its
   `baseUrl`.

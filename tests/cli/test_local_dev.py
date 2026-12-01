@@ -1413,6 +1413,19 @@ class TestMITOLSiteProjectsAreServedFromTheLMSHost:
     which is what the generic deployment's build config describes.
     """
 
+    def test_lms_hands_site_projects_its_own_origin_at_runtime(self) -> None:
+        # The compiled build carries production origins and the dev build
+        # dev-hosts.json's; the LMS's FRONTEND_SITE_CONFIG replaces both. Any
+        # origin but the LMS's own sends logins somewhere its cookies are not.
+        data = _manifest("configmap-lms.yaml")["data"]
+        assert data["ENABLE_MFE_CONFIG_API"] == "true"
+        site_config = json.loads(data["FRONTEND_SITE_CONFIG"])
+        lms = data["LMS_BASE_URL"]
+        assert site_config["baseUrl"] == lms
+        assert site_config["lmsBaseUrl"] == lms
+        assert site_config["loginUrl"] == f"{lms}/login"
+        assert site_config["logoutUrl"] == f"{lms}/logout"
+
     def test_dev_base_url_is_the_lms_origin(self) -> None:
         # lehrer-core.star reads this equality as the sub-path topology and
         # routes /apps/ on the LMS to the site, as production does.

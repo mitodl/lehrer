@@ -83,6 +83,16 @@ data:
   CSRF_TRUSTED_ORIGINS: '["http://localhost:8010"]'
   LOGIN_REDIRECT_WHITELIST: '["localhost:8010"]'
 
+  # Runtime config for Site Projects served under /apps/ on this LMS. Their
+  # bundles fetch /api/frontend_site_config/v1/ and let it replace the origins
+  # they were built with: production ones in a compiled mit-ol build, the
+  # dev-hosts.json ones under --mfe-hot-reload. Naming LMS_BASE_URL's origin
+  # keeps their logins and API calls on this LMS, where the session and JWT
+  # cookies are set. A caller that repoints LMS_BASE_URL overrides this too.
+  ENABLE_MFE_CONFIG_API: "true"
+  FRONTEND_SITE_CONFIG: '{"baseUrl": "http://localhost:8000", "lmsBaseUrl": "http://localhost:8000",
+    "loginUrl": "http://localhost:8000/login", "logoutUrl": "http://localhost:8000/logout"}'
+
   # openedx-companion-auth redirects every anonymous request to
   # MITX_REDIRECT_LOGIN_URL (/auth/login/ol-oauth2/), and its allow-list does
   # not cover /heartbeat. A standalone install registers no ol-oauth2 provider

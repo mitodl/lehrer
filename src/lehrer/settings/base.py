@@ -489,6 +489,13 @@ class ProductionSettingsMixin(BaseSettings):
     # Codegen renders master's None default as `Any`.
     CODE_JAIL_REST_SERVICE_HOST: str | None = Field(default=None)
 
+    # Gates /api/mfe_config/v1/ and /api/frontend_site_config/v1/, which Site
+    # Projects read their runtime config from. The models are generated from
+    # master, which assigns it in openedx/envs/common.py rather than the
+    # lms/envs/common.py codegen reads, so they have no field for it and an env
+    # value would be dropped.
+    ENABLE_MFE_CONFIG_API: bool = Field(default=False)
+
     # ------------------------------------------------------------------
     # Source customisation
     # ------------------------------------------------------------------

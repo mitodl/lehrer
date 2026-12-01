@@ -31,7 +31,7 @@ dagger call mfe watch-site \
 
 8102 is this site's entry in `../dev-ports.yaml`. `lehrer dev start
 --deployment-name mitxonline --mfe-hot-reload` runs it for you and routes
-`/apps/` on the LMS (http://local.openedx.io:8000/apps/...) to it; run the
+`/apps/` on the LMS (http://localhost:8000/apps/...) to it; run the
 command above only to drive the site outside Tilt, where it is reachable at
 http://localhost:8102/apps/....
 
