@@ -35,12 +35,22 @@ REQUIRED_ENV_VARS = [
 ES_DISABLED = True
 MEILISEARCH_ENABLED = os.environ.get("MEILISEARCH_ENABLED", "false").lower() == "true"
 
-if os.environ.get("ELASTICSEARCH_DSL_DISABLED", "true").lower() != "true":
-    # Refuse a deployment that still asks for Elasticsearch rather than
-    # quietly serving it the database search.
+# Refuse a deployment that still asks for Elasticsearch rather than quietly
+# serving it the database search. That includes one that sets
+# ELASTICSEARCH_DSL_HOST and leaves ELASTICSEARCH_DSL_DISABLED unset, which
+# this module used to treat as Elasticsearch enabled.
+ES_REQUESTED = (
+    os.environ.get(
+        "ELASTICSEARCH_DSL_DISABLED",
+        "false" if os.environ.get("ELASTICSEARCH_DSL_HOST") else "true",
+    ).lower()
+    != "true"
+)
+if ES_REQUESTED:
     msg = (
-        "Elasticsearch is not supported for notes; unset "
-        "ELASTICSEARCH_DSL_DISABLED and use MEILISEARCH_ENABLED instead."
+        "Elasticsearch is not supported for notes; set MEILISEARCH_ENABLED "
+        "for search and unset ELASTICSEARCH_DSL_HOST and "
+        "ELASTICSEARCH_DSL_DISABLED."
     )
     raise ImproperlyConfigured(msg)
 

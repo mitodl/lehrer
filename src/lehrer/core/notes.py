@@ -248,15 +248,14 @@ class OpenedxNotes:
         notes_repo: str | None = None,
         notes_config: dagger.Directory | None = None,
         test_paths: list[str] | None = None,
-        settings_module: str = "notesserver.settings.test",
-        elasticsearch_image: str = "docker.io/elasticsearch:7.17.9",
+        settings_module: str = "notesserver.settings.test_es_disabled",
     ) -> str:
         """Run the edx-notes-api test suite inside the built image.
 
-        The notes suite is small and runs wholesale in the build container.
-        edx-notes-api's test settings use sqlite for the database but require an
-        Elasticsearch backend (``ELASTICSEARCH_URL``), so a single-node ES
-        service is provisioned and wired in.
+        The notes suite is small and runs wholesale in the build container,
+        on sqlite. It runs under upstream's ES-disabled test settings, the
+        same search path env_config.py ships, so no Elasticsearch service is
+        needed.
 
         Args:
             release_name: Git branch/tag (e.g., master, open-release/sumac.master),
@@ -268,8 +267,7 @@ class OpenedxNotes:
             test_paths: pytest target paths (default: auto-discover from the repo
                 root at ``/app/edx-notes-api``).
             settings_module: Django settings module for the run
-                (default: ``notesserver.settings.test``).
-            elasticsearch_image: Elasticsearch image for the search service.
+                (default: ``notesserver.settings.test_es_disabled``).
 
         Returns:
             The pytest stdout (a failing suite exits non-zero and fails the call).
@@ -280,15 +278,6 @@ class OpenedxNotes:
             notes_code=notes_code,
             notes_repo=notes_repo,
             notes_config=notes_config,
-        )
-        elasticsearch = (
-            dag.container()
-            .from_(elasticsearch_image)
-            .with_env_variable("discovery.type", "single-node")
-            .with_env_variable("xpack.security.enabled", "false")
-            .with_env_variable("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
-            .with_exposed_port(9200)
-            .as_service(use_entrypoint=True)
         )
         # Install as root (system site-packages), then drop back to the
         # non-root `app` user the service actually runs as, so the suite runs
@@ -307,8 +296,6 @@ class OpenedxNotes:
                 ]
             )
             .with_user("app")
-            .with_service_binding("elasticsearch", elasticsearch)
-            .with_env_variable("ELASTICSEARCH_URL", "elasticsearch:9200")
             .with_env_variable("DJANGO_SETTINGS_MODULE", settings_module)
             .with_exec(
                 [
