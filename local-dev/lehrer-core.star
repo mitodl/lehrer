@@ -180,6 +180,52 @@ def _entrypoint_ingress(namespace, service, port):
     )
 
 
+def _mfe_workload(namespace, name, image, ready_path):
+    """Deployment and Service for an nginx image serving a built MFE on port 80.
+
+    ready_path is a path that image serves 200 on, which differs by how the
+    bundle is laid out inside it.
+    """
+    labels = {"app": name}
+    deployment = {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": name, "namespace": namespace},
+        "spec": {
+            "replicas": 1,
+            "selector": {"matchLabels": labels},
+            "template": {
+                "metadata": {"labels": labels},
+                "spec": {"containers": [{
+                    "name": "mfe",
+                    "image": image,
+                    "ports": [{"containerPort": 80}],
+                    "readinessProbe": {
+                        "httpGet": {"path": ready_path, "port": 80},
+                        "initialDelaySeconds": 5,
+                        "periodSeconds": 10,
+                    },
+                    "resources": {
+                        "requests": {"memory": "64Mi", "cpu": "50m"},
+                        "limits": {"memory": "128Mi", "cpu": "200m"},
+                    },
+                }]},
+            },
+        },
+    }
+    service = {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {"name": name, "namespace": namespace},
+        "spec": {
+            "selector": labels,
+            "ports": [{"name": "http", "port": 80, "targetPort": 80}],
+            "type": "ClusterIP",
+        },
+    }
+    return encode_yaml_stream([deployment, service])
+
+
 def setup(cfg):
     """Deploy the full Open edX local dev stack from the given configuration."""
 
@@ -926,55 +972,8 @@ def setup(cfg):
     # ------------------------------------------------------------------ #
 
     for site_name in compiled_sites:
-        k8s_yaml(blob(
-            "apiVersion: apps/v1\n" +
-            "kind: Deployment\n" +
-            "metadata:\n" +
-            "  name: mfe-" + site_name + "\n" +
-            "  namespace: " + namespace + "\n" +
-            "spec:\n" +
-            "  replicas: 1\n" +
-            "  selector:\n" +
-            "    matchLabels:\n" +
-            "      app: mfe-" + site_name + "\n" +
-            "  template:\n" +
-            "    metadata:\n" +
-            "      labels:\n" +
-            "        app: mfe-" + site_name + "\n" +
-            "    spec:\n" +
-            "      containers:\n" +
-            "      - name: mfe\n" +
-            "        image: " + mfe_images[site_name] + "\n" +
-            "        ports:\n" +
-            "        - containerPort: 80\n" +
-            "        readinessProbe:\n" +
-            "          httpGet:\n" +
-            "            path: /\n" +
-            "            port: 80\n" +
-            "          initialDelaySeconds: 5\n" +
-            "          periodSeconds: 10\n" +
-            "        resources:\n" +
-            "          requests:\n" +
-            "            memory: 64Mi\n" +
-            "            cpu: 50m\n" +
-            "          limits:\n" +
-            "            memory: 128Mi\n" +
-            "            cpu: 200m\n" +
-            "---\n" +
-            "apiVersion: v1\n" +
-            "kind: Service\n" +
-            "metadata:\n" +
-            "  name: mfe-" + site_name + "\n" +
-            "  namespace: " + namespace + "\n" +
-            "spec:\n" +
-            "  selector:\n" +
-            "    app: mfe-" + site_name + "\n" +
-            "  ports:\n" +
-            "  - name: http\n" +
-            "    port: 80\n" +
-            "    targetPort: 80\n" +
-            "  type: ClusterIP\n"
-        ))
+        k8s_yaml(_mfe_workload(
+            namespace, "mfe-" + site_name, mfe_images[site_name], "/"))
 
         k8s_resource(
             "mfe-" + site_name,
@@ -1094,56 +1093,9 @@ def setup(cfg):
             dir=lehrer_root,
         )
 
-        k8s_yaml(blob(
-            "apiVersion: apps/v1\n" +
-            "kind: Deployment\n" +
-            "metadata:\n" +
-            "  name: mfe-authoring\n" +
-            "  namespace: " + namespace + "\n" +
-            "spec:\n" +
-            "  replicas: 1\n" +
-            "  selector:\n" +
-            "    matchLabels:\n" +
-            "      app: mfe-authoring\n" +
-            "  template:\n" +
-            "    metadata:\n" +
-            "      labels:\n" +
-            "        app: mfe-authoring\n" +
-            "    spec:\n" +
-            "      containers:\n" +
-            "      - name: mfe\n" +
-            "        image: openedx-mfe-authoring\n" +
-            "        ports:\n" +
-            "        - containerPort: 80\n" +
-            "        readinessProbe:\n" +
-            # The prefix: the nginx config 404s everything outside it.
-            "          httpGet:\n" +
-            "            path: /authoring/\n" +
-            "            port: 80\n" +
-            "          initialDelaySeconds: 5\n" +
-            "          periodSeconds: 10\n" +
-            "        resources:\n" +
-            "          requests:\n" +
-            "            memory: 64Mi\n" +
-            "            cpu: 50m\n" +
-            "          limits:\n" +
-            "            memory: 128Mi\n" +
-            "            cpu: 200m\n" +
-            "---\n" +
-            "apiVersion: v1\n" +
-            "kind: Service\n" +
-            "metadata:\n" +
-            "  name: mfe-authoring\n" +
-            "  namespace: " + namespace + "\n" +
-            "spec:\n" +
-            "  selector:\n" +
-            "    app: mfe-authoring\n" +
-            "  ports:\n" +
-            "  - name: http\n" +
-            "    port: 80\n" +
-            "    targetPort: 80\n" +
-            "  type: ClusterIP\n"
-        ))
+        # Ready on the prefix: the nginx config 404s everything outside it.
+        k8s_yaml(_mfe_workload(
+            namespace, "mfe-authoring", "openedx-mfe-authoring", "/authoring/"))
         k8s_resource("mfe-authoring", labels=["mfe"])
 
     # ------------------------------------------------------------------ #
