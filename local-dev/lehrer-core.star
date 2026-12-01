@@ -535,12 +535,13 @@ def setup(cfg):
             "dagger --progress=plain call codejail build" +
             " --release-name " + release_name +
             " --codejail-config " + dep_cfg + "/codejail_config" +
+            " --build-manifest " + dep_cfg + "/build_manifest.yaml" +
             " export --path $tmp && " +
             "loaded=$(docker load -i $tmp | awk '{print $NF}') && " +
             "docker tag $loaded $EXPECTED_REF && " +
             push_and_prune
         ),
-        deps=[dep_cfg + "/codejail_config"],
+        deps=[dep_cfg + "/codejail_config", dep_cfg + "/build_manifest.yaml"],
         skips_local_docker=True,
         dir=lehrer_root,
     )

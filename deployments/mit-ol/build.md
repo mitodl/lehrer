@@ -55,13 +55,19 @@ lehrer build platform --cell mit-ol/verawood/mitx \
 # master
 dagger call codejail build \
   --release-name master \
-  --codejail-config ./deployments/mit-ol/codejail_config
+  --codejail-config ./deployments/mit-ol/codejail_config \
+  --build-manifest ./deployments/mit-ol/build_manifest.yaml
 
-# teak
+# verawood
 dagger call codejail build \
-  --release-name teak \
-  --codejail-config ./deployments/mit-ol/codejail_config
+  --release-name verawood \
+  --codejail-config ./deployments/mit-ol/codejail_config \
+  --build-manifest ./deployments/mit-ol/build_manifest.yaml
 ```
+
+`--build-manifest` supplies the release's Python from `release_python`.
+Without it, codejail uses 3.12 for master and 3.11 for every named release,
+and verawood's sandbox pins (`openedx-calc==5.0.0`) need 3.12.
 
 ---
 
@@ -311,7 +317,8 @@ Small suites — run wholesale in the build container.
 ```bash
 lehrer build codejail-test \
   --release-name master \
-  --codejail-config ./deployments/mit-ol/codejail_config
+  --codejail-config ./deployments/mit-ol/codejail_config \
+  --build-manifest ./deployments/mit-ol/build_manifest.yaml
 
 lehrer build notes-test \
   --release-name master \
