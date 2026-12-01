@@ -12,8 +12,8 @@ When a step runs is the caller's decision, not the spec's: a caller passes
 ``--steps`` (e.g. migrate on every deploy, the demo course only when a
 developer asks for it), so one spec serves all of them.
 
-The same file drives local dev (the edxapp-migrate, edxapp-provision and
-edxapp-demo-course Jobs), a deployed environment's pre-deploy Job, and later
+The same file drives local dev (the edxapp-migrate, edxapp-search-indices,
+edxapp-provision and edxapp-demo-course Jobs), a deployed environment's pre-deploy Job, and later
 an operator reconciling the same fields from a CRD, so that none of them
 carries bootstrap logic of its own.
 
@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 STEPS = (
     "migrate",
+    "search_indices",
     "users",
     "oauth_applications",
     "third_party_auth_providers",
@@ -46,8 +47,9 @@ STEPS = (
     "waffle_flags",
     "demo_course",
 )
-"""Step names in the order they run. Everything after migrate needs the schema,
-and OAuth applications are owned by a user, so users come before them."""
+"""Step names in the order they run. Everything after migrate needs the schema
+(search_indices only for the system checks its manage.py child runs), and OAuth
+applications are owned by a user, so users come before them."""
 
 PLACEHOLDER_SETTINGS = frozenset(
     {"LMS_ROOT_URL", "CMS_ROOT_URL", "EDXNOTES_CLIENT_NAME"}
@@ -143,6 +145,23 @@ class DemoCourse(BaseModel):
             "Branch to import. Omitted, the first of release/<line>, "
             "open-release/<line>.master and <line> that exists, where <line> is "
             "the platform's own RELEASE_LINE (e.g. verawood, master)."
+        ),
+    )
+
+
+class SearchIndices(BaseModel):
+    """Search indexes a service writes to without creating them first."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    forum: bool = Field(
+        default=False,
+        description=(
+            "Create openedx-forum's indexes in whichever backend "
+            "FORUM_SEARCH_BACKEND names, with initialize_forum_indices. Its "
+            "Typesense backend upserts into a collection it never creates, so "
+            "every post fails to index until this has run. Existing indexes "
+            "are left in place."
         ),
     )
 
@@ -428,6 +447,7 @@ class BootstrapSpec(BaseModel):
     )
     service_access_tokens: list[ServiceAccessToken] = Field(default_factory=list)
     waffle_flags: list[WaffleFlag] = Field(default_factory=list)
+    search_indices: SearchIndices = Field(default_factory=SearchIndices)
     demo_course: DemoCourse | None = None
 
     @model_validator(mode="after")
@@ -527,14 +547,24 @@ def merge(*specs: BootstrapSpec) -> BootstrapSpec:
 
     Lists concatenate and then go through the same identity checks as a
     single spec. ``demo_course`` is one value, so two specs that set it must
-    agree. The runner and ``lehrer features compile`` both call this, so the
-    two cannot disagree about what a set of specs means.
+    agree. A search index any spec asks for is created, since creating one
+    leaves existing indexes in place. The runner and ``lehrer features
+    compile`` both call this, so the two cannot disagree about what a set of
+    specs means.
     """
     combined: dict[str, Any] = {}
     for spec in specs:
         for field in BootstrapSpec.model_fields:
             value = getattr(spec, field)
-            if field == "demo_course":
+            if field == "search_indices":
+                held = combined.get(field, value)
+                combined[field] = SearchIndices(
+                    **{
+                        name: getattr(held, name) or getattr(value, name)
+                        for name in SearchIndices.model_fields
+                    }
+                )
+            elif field == "demo_course":
                 if value is None:
                     continue
                 if combined.get(field, value) != value:
@@ -563,8 +593,9 @@ FRAGMENT_FIELDS = frozenset(
         "waffle_flags",
     }
 )
-"""What a feature's fragment may declare. Migrations and the demo course are
-the operator's to schedule, not something one feature can add."""
+"""What a feature's fragment may declare. Migrations, search indexes and the
+demo course are the operator's to schedule, not something one feature can
+add."""
 
 
 def check_fragment(spec: BootstrapSpec) -> None:
@@ -576,8 +607,9 @@ def check_fragment(spec: BootstrapSpec) -> None:
     """
     extra = [
         field
-        for field in BootstrapSpec.model_fields
-        if field not in FRAGMENT_FIELDS and getattr(spec, field)
+        for field, info in BootstrapSpec.model_fields.items()
+        if field not in FRAGMENT_FIELDS
+        and getattr(spec, field) != info.get_default(call_default_factory=True)
     ]
     if extra:
         msg = f"a feature fragment may not declare {', '.join(extra)}"

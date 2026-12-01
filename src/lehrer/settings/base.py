@@ -434,6 +434,17 @@ class ProductionSettingsMixin(BaseSettings):
     # common.py's memcached on localhost:11211.
     CACHE_REDIS_DB: int | None = Field(default=None)
 
+    # Typesense connection for openedx-forum's TypesenseBackend and edx-search's
+    # TypesenseEngine, which read these three directly off settings. Neither
+    # openedx/envs/common.py nor either plugin's plugin_settings() assigns
+    # them, so codegen never declares them and a ConfigMap could not set them
+    # otherwise. Both readers are reached only when FORUM_SEARCH_BACKEND or
+    # SEARCH_ENGINE names the Typesense class, so None here reads the same as
+    # the setting being absent.
+    TYPESENSE_URLS: list[str] | None = Field(default=None)
+    TYPESENSE_API_KEY: str | None = Field(default=None)
+    TYPESENSE_COLLECTION_PREFIX: str | None = Field(default=None)
+
     # JWT signing keys — merged into JWT_AUTH by merge_jwt_signing_keys. JWT_AUTH
     # is a common.py dict the model never declares, so only a post_configure
     # hook can see it to merge into; a validator here would replace it whole.
@@ -467,6 +478,16 @@ class ProductionSettingsMixin(BaseSettings):
     COMPREHENSIVE_THEME_DIRS: Annotated[list[str], NoDecode] = Field(
         default_factory=list
     )
+
+    # Master dropped this flag (openedx-platform 3ae28f70ba5): the codejail
+    # service is the only interface, chosen by CODE_JAIL_REST_SERVICE_HOST.
+    # Older releases still read it, and a settings tree pinned to master's
+    # models also serves those cells, so without this an env-delivered value is
+    # dropped there and capa problems fall back to in-process codejail. While
+    # unset it defers to common.py; on master it adds an unread False.
+    ENABLE_CODEJAIL_REST_SERVICE: bool = Field(default=False)
+    # Codegen renders master's None default as `Any`.
+    CODE_JAIL_REST_SERVICE_HOST: str | None = Field(default=None)
 
     # ------------------------------------------------------------------
     # Source customisation
@@ -962,16 +983,24 @@ def spectacular_with_servers(
 ) -> dict[str, Any]:
     """Return *spectacular* with the ``SERVERS`` its published paths resolve on.
 
-    edx-platform's ``SPECTACULAR_SETTINGS`` trim a shared prefix
+    edx-platform's ``SPECTACULAR_SETTINGS`` may trim a shared prefix
     (``SCHEMA_PATH_PREFIX``, removed when the ``SCHEMA_PATH_PREFIX_TRIM`` flag
     is truthy) from the published paths and rely on ``SERVERS`` to put it
-    back. Upstream sets ``SERVERS`` in
-    ``<svc>.envs.production``; lehrer overlays ``<svc>.envs.common`` directly,
-    so without this Swagger's "Try it out" requests the trimmed path and gets
-    a 404. The root server is for documented paths outside the prefix, which
-    are published untrimmed, and is the only one listed when nothing is
-    trimmed. drf-spectacular treats ``SCHEMA_PATH_PREFIX`` as a regex; the
-    prefixed server assumes it is a literal path, as edx-platform's are.
+    back. Upstream sets ``SERVERS`` in ``<svc>.envs.production``; lehrer
+    overlays ``<svc>.envs.common`` directly, so without this Swagger's "Try it
+    out" requests a trimmed path and gets a 404. The root server is for
+    documented paths outside the prefix, which are published untrimmed, and
+    is the only one listed when nothing is trimmed.
+
+    The generated models carry master's ``common.py`` shape: no trim flag, and
+    a ``SCHEMA_PATH_PREFIX`` that only shapes tags and operationIds, which
+    drf-spectacular reads as a regex (``/api/(contentstore|authoring)`` for
+    the CMS, ``/api/enrollment`` for the LMS). Those paths are published whole
+    and resolve on the root server. The trimmed shape arrives only in a value
+    an operator supplies without ``SERVERS`` (verawood's
+    ``cms.envs.production`` setting trims ``/api/contentstore`` but lists its
+    own servers). The prefixed server takes the prefix as a literal path, as
+    every release that trims has set it.
 
     Callers must assign the result rather than edit the setting in place:
     django-aqueduct keeps a field the base also carries only when it is in
