@@ -384,7 +384,7 @@ def test_theme_dirs_arrive_from_env_colon_separated(
 
 
 class TestMfeConfigApiFlag:
-    """Set in openedx/envs/common.py, which the LMS model's codegen never reads."""
+    """Master's models no longer declare it; verawood cells sharing them still read it."""
 
     def test_arrives_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("ENABLE_MFE_CONFIG_API", "true")

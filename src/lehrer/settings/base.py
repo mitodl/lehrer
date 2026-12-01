@@ -489,11 +489,11 @@ class ProductionSettingsMixin(BaseSettings):
     # Codegen renders master's None default as `Any`.
     CODE_JAIL_REST_SERVICE_HOST: str | None = Field(default=None)
 
-    # Gates /api/mfe_config/v1/ and /api/frontend_site_config/v1/, which Site
-    # Projects read their runtime config from. The models are generated from
-    # master, which assigns it in openedx/envs/common.py rather than the
-    # lms/envs/common.py codegen reads, so they have no field for it and an env
-    # value would be dropped.
+    # Master dropped this flag and serves /api/mfe_config/v1/ and
+    # /api/frontend_site_config/v1/ unconditionally. Verawood still gates both
+    # on it (default False), and a settings tree pinned to master's models also
+    # serves verawood cells, so without this an env-delivered value is dropped
+    # there and Site Projects get no runtime config. Unread on master.
     ENABLE_MFE_CONFIG_API: bool = Field(default=False)
 
     # ------------------------------------------------------------------
