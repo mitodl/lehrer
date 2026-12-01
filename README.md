@@ -71,7 +71,16 @@ platform ConfigMaps name it, and Studio's SSO callback is registered for
 |---|---|
 | LMS    | http://localhost:8000 |
 | Studio | http://localhost:8010 (logs in through the LMS) |
+| Course authoring MFE | http://localhost:8010/authoring |
 | notes  | http://localhost:8001 |
+
+Studio's pages live in the course-authoring MFE, which no release yet
+publishes as a frontend-base app, so the Site Projects cannot carry it. The
+standalone stack builds the legacy `frontend-app-authoring` for the
+platform's release (`master`, or `release/<name>`) and serves it at
+`/authoring` on Studio's port, where production serves it too. Dagger caches
+its clone of the source, so the bundle follows upstream only as often as the
+dagger engine's cache is pruned.
 
 Each of those host ports reaches a Traefik entrypoint of its own
 (`local-dev/manifests/traefik-config.yaml`), which k3d wires up when it creates
@@ -181,8 +190,8 @@ kubectl --context k3d-lehrer-dev -n openedx exec deploy/cms -- \
 
 The browser queries Meilisearch directly, at `MEILISEARCH_PUBLIC_URL`
 (`http://localhost:7700`, port-forwarded by Tilt). The Libraries V2 pages
-themselves are in the course-authoring MFE, which ol-infrastructure's composed
-stack builds and this standalone one does not.
+themselves are in the course-authoring MFE at
+`http://localhost:8010/authoring`.
 
 > **Existing clusters:** the MariaDB CR used to carry its own root-password
 > Secret, and `spec.rootPasswordSecretKeyRef` is immutable. A cluster created

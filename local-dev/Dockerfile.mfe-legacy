@@ -1,0 +1,22 @@
+# nginx image for a legacy (frontend-platform) MFE, served under a URL prefix
+# rather than at the server root like the Site Projects in Dockerfile.mfe.
+#
+# The build context is a temporary directory lehrer-core.star populates:
+# `dagger call mfe build-legacy-configured ... export --path <tmp>/dist`
+# writes the bundle, then nginx-mfe-legacy.conf.template is copied in beside it.
+FROM nginx:1.31-alpine@sha256:72ba65eb42c10344912a84ff42408db7d34f2feb642204570ab8fc5ffd29f1d3
+
+# The prefix the bundle was built for, without slashes: "authoring" for a
+# bundle built with PUBLIC_PATH=/authoring/.
+ARG MFE_PATH
+
+# Into <MFE_PATH>/, not the server root: the bundle's HTML and its webpack
+# runtime both name their assets absolutely under PUBLIC_PATH.
+COPY dist/ /usr/share/nginx/html/${MFE_PATH}/
+
+# The image's entrypoint renders /etc/nginx/templates/*.template through
+# envsubst at start. The filter limits it to MFE_* names, so nginx's own $uri
+# in the template survives.
+ENV MFE_PATH=${MFE_PATH} NGINX_ENVSUBST_FILTER=^MFE_
+COPY nginx-mfe-legacy.conf.template /etc/nginx/templates/default.conf.template
+EXPOSE 80

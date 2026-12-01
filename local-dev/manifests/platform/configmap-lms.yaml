@@ -70,6 +70,19 @@ data:
   LMS_BASE: "localhost:8000"
   CMS_BASE: "localhost:8010"
 
+  # The authoring MFE is served from Studio's origin (CMS_BASE_URL/authoring,
+  # see lehrer-core.star) and refreshes its JWT with a credentialed
+  # cross-origin POST to this LMS's /login_refresh, which is csrf_exempt.
+  # Its other LMS writes (e.g. agreement records) are not, and Django rejects
+  # an unsafe request whose Origin is neither the LMS's own nor a trusted one.
+  # Its LOGIN_URL carries that Studio URL as `next`, so the LMS has to allow
+  # redirecting there.
+  ENABLE_CORS_HEADERS: "true"
+  CORS_ALLOW_CREDENTIALS: "true"
+  CORS_ORIGIN_WHITELIST: '["http://localhost:8010"]'
+  CSRF_TRUSTED_ORIGINS: '["http://localhost:8010"]'
+  LOGIN_REDIRECT_WHITELIST: '["localhost:8010"]'
+
   # openedx-companion-auth redirects every anonymous request to
   # MITX_REDIRECT_LOGIN_URL (/auth/login/ol-oauth2/), and its allow-list does
   # not cover /heartbeat. A standalone install registers no ol-oauth2 provider

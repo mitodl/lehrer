@@ -51,7 +51,7 @@ my-deployment/
 │   ├── legacy/                  # webpack MFEs — see build_legacy below
 │   │   ├── Footer.jsx
 │   │   ├── learning-mfe-config.env.jsx
-│   │   ├── build_config.yaml    # optional; drives build_legacy_configured
+│   │   ├── build_config.yaml    # drives build_legacy_configured; local dev needs it, `mfes: {}` at least
 │   │   └── {deployment_name}/
 │   │       └── common-mfe-config.env.jsx
 │   └── frontend/                # OEP-65 Site Projects — see build_site below
