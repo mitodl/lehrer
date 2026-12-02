@@ -705,6 +705,7 @@ class OpenedxMfe:
         shared_src: dagger.Directory | None = None,
         node_version: str = "24",
         port: int = 8080,
+        public_path: str | None = None,
     ) -> dagger.Service:
         """Run an OEP-65 Site Project dev server with hot reload.
 
@@ -718,6 +719,11 @@ class OpenedxMfe:
                 ``/app/site/shared`` (same contract as ``build_site``).
             node_version: Node.js version (default: 24).
             port: Port to expose the dev server on (default: 8080).
+            public_path: Optional URL prefix the bundle is served under, as for
+                ``build_site``. The dev server serves assets there and falls back
+                to its ``index.html`` for every other route, so a site proxied
+                in as a sub-path of the LMS (e.g. ``/apps/<site>-site/``)
+                loads the way the production build does.
 
         Returns:
             Service running the webpack-dev-server at the given port.
@@ -732,6 +738,8 @@ class OpenedxMfe:
         )
         if shared_src is not None:
             container = container.with_directory("/app/site/shared", shared_src)
+        if public_path is not None:
+            container = container.with_env_variable("PUBLIC_PATH", public_path)
         return (
             container.with_env_variable("PORT", str(port))
             .with_exec(["npm", "install"])

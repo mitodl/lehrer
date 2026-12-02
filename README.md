@@ -56,10 +56,13 @@ hostname checks entirely when the flag is omitted. For `setup` the flag only
 selects the bootstrap spec whose superuser gets reported — the cluster and the
 Secret are shared — so pass `start` the same one.
 
-Use a deployment-specific config and MFE hot-reload:
+Use a deployment-specific config and MFE hot-reload. `--deployment-name` picks
+the `build_manifest.yaml` cell, and with it the one Site Project the stack
+serves:
 
 ```bash
-lehrer dev start --deployment-config ./deployments/mit-ol --mfe-hot-reload
+lehrer dev start --deployment-config ./deployments/mit-ol \
+  --deployment-name mitxonline --mfe-hot-reload
 ```
 
 Once the stack is up, the port picks the service, so any hostname that
@@ -91,55 +94,62 @@ host-routed entrypoint where nothing matches, so every request 404s.
 recreate it with `lehrer dev teardown && lehrer dev setup` (this deletes the
 cluster's databases).
 
-#### MFE hot reload
+#### MFEs (Site Projects)
 
-`--mfe-hot-reload` serves the MFEs from host dev servers *instead of* from the
-cluster: the compiled nginx image, Deployment and ingress route are all skipped,
-so nothing is built for a site you are editing live.
+A stack serves one Site Project, the one for its deployment: the site directory
+named after `--deployment-name`, the one `deploymentSites` in
+`mfe_slot_config/frontend/shared/src/dev-hosts.json` maps it to (mit-ol:
+`mitx-staging` uses `mitx`), or the deployment's only site (generic). Where
+the site is served depends on its dev `baseUrl` in that file:
 
-Each site's dev server binds the port declared for it in
-`mfe_slot_config/frontend/dev-ports.yaml`. Keep those clear of the ports k3d's
-loadbalancer binds (`k3d-config.yaml`: 8000, 8001, 8010, 8090) and distinct
-from each other; the Tiltfile refuses to load otherwise. Defaults:
+- **A sub-path of the LMS** (mit-ol). The `baseUrl` is the LMS origin, which is
+  how ol-infrastructure deploys Site Projects: `/apps/<app>/...` on the LMS
+  host serves the site, and its assets live under `/apps/<deployment>-site/`.
+  Local dev routes `/apps/` on the LMS's port (8000) the same way, so open e.g.
+  http://localhost:8000/apps/instructor-dashboard/. Apps a site serves at the
+  LMS root instead (`rootApps` in `dev-hosts.json`, e.g. mitxonline's
+  `/admin-console/` and `/gradebook/`) are routed there too. The compiled
+  build uses the production `PUBLIC_PATH`, so a bundle that only works at `/`
+  fails here too. At startup the site loads `FRONTEND_SITE_CONFIG` from the
+  LMS (`configmap-lms.yaml`), which replaces the origins it was built with
+  (production's, or `dev-hosts.json`'s under hot reload) with the LMS's
+  `localhost:8000`. Use `localhost`, then: that is where you log in.
+- **A host of its own** (generic, vanilla Open edX). The compiled site is at
+  `http://<site>.localhost:8090`, and the hot-reload dev server at its
+  `baseUrl`.
+
+`--mfe-hot-reload` serves the site from a dev server on your machine *instead
+of* from the cluster, so no image is built for a site you are editing live.
+Under the LMS, Traefik reaches it through an ExternalName Service on
+`host.k3d.internal` (`lehrer dev start` enables that in Traefik), and `/ws`
+on the LMS's port carries its reload socket.
+
+The dev server binds the port declared for the site in
+`mfe_slot_config/frontend/dev-ports.yaml`. Keep it clear of the ports k3d's
+loadbalancer binds (`k3d-config.yaml`: 8000, 8001, 8010, 8090); the Tiltfile
+refuses to load otherwise. Defaults:
 
 | Deployment | Site | Dev port | Dev `baseUrl` |
 |---|---|---|---|
 | generic | default    | 8100 | http://localhost:8100 |
-| mit-ol  | mitx       | 8101 | http://apps.local.openedx.io:8101 |
-| mit-ol  | mitxonline | 8102 | http://apps.local.openedx.io:8102 |
-| mit-ol  | xpro       | 8103 | http://apps.local.openedx.io:8103 |
+| mit-ol  | mitx       | 8101 | http://local.openedx.io:8000 (LMS) |
+| mit-ol  | mitxonline | 8102 | http://local.openedx.io:8000 (LMS) |
+| mit-ol  | xpro       | 8103 | http://local.openedx.io:8000 (LMS) |
 
 The port is declared rather than read out of `baseUrl` because the two answer
 different questions: the port is where webpack-dev-server listens on your
 machine, while `baseUrl` is where the browser reaches the app. They coincide
-only when a site gets a host to itself. An MFE served as a **sub-path of the
-LMS** (the topology ol-infrastructure deploys) has a `baseUrl` carrying the LMS
-origin and no port of its own. When `baseUrl` *does* name a port, the Tiltfile
-checks it matches, since a dev server listening anywhere else just serves a
-broken site.
+only when a site has a host to itself, and then the Tiltfile checks they
+match.
 
-Hostnames are a per-deployment setting, declared in
-`mfe_slot_config/frontend/shared/src/dev-hosts.json`:
+Every `site.config.dev.tsx` imports `dev-hosts.json` as
+`@shared/dev-hosts.json`, and both `lehrer dev check` and the Tiltfile read the
+same file, so changing a deployment's local-dev domain is one edit and the
+tooling cannot end up checking something the bundle was not built with.
 
-```json
-{
-  "lmsBaseUrl": "http://local.openedx.io:8000",
-  "sites": {
-    "mitx": "http://apps.local.openedx.io:8101",
-    "mitxonline": "http://apps.local.openedx.io:8102",
-    "xpro": "http://apps.local.openedx.io:8103"
-  }
-}
-```
-
-Every `site.config.dev.tsx` imports that file as `@shared/dev-hosts.json`, and
-both `lehrer dev check` and the Tiltfile read the same file, so changing a
-deployment's local-dev domain is one edit and the tooling cannot end up
-checking something the bundle was not built with.
-
-The defaults need no setup because upstream Open edX publishes
+mit-ol's defaults need no setup because upstream Open edX publishes
 `*.local.openedx.io` as a public A record pointing at `127.0.0.1`. That does
-make hot reload depend on public DNS, so it breaks offline or behind a resolver
+make local dev depend on public DNS, so it breaks offline or behind a resolver
 that filters the name. To check before starting:
 
 ```bash
@@ -811,7 +821,8 @@ For iterating on slot configs without rebuilding, run the local dev environment
 with MFE hot-reload:
 
 ```bash
-uv run lehrer dev start --deployment-config ./deployments/mit-ol --mfe-hot-reload
+uv run lehrer dev start --deployment-config ./deployments/mit-ol \
+  --deployment-name mitxonline --mfe-hot-reload
 ```
 
 For an OEP-65 Site Project specifically, `mfe watch-site` serves a built Site

@@ -21,6 +21,8 @@
 #     "ingress":         "traefik",   # or "apisix"
 #     "mfe_hot_reload":  False,
 #     "release_name":    "master",
+#     # Also picks the one MFE Site Project the stack serves: the site directory
+#     # of that name, or the deployment's only one (see _active_site).
 #     "deploy_name":     "generic",
 #     "settings_ns":     "production",
 #     "notes_repo":      "https://github.com/openedx/edx-notes-api",
@@ -67,58 +69,100 @@ def _dev_hosts(frontend_dir):
     hosts_path = frontend_dir + "/shared/src/dev-hosts.json"
     if not os.path.exists(hosts_path):
         fail(
-            "--mfe-hot-reload needs " + hosts_path + ", declaring lmsBaseUrl " +
+            "The MFE build needs " + hosts_path + ", declaring lmsBaseUrl " +
             "and a baseUrl per Site Project."
         )
     return decode_json(str(read_file(hosts_path)))
 
 
-def _base_url_port(dev_hosts, site_name, frontend_dir):
-    """Return the port in a Site Project's dev ``baseUrl``, or "" if it has none.
+def _active_site(site_projects, dev_hosts, deploy_name, frontend_dir):
+    """Return the one Site Project this stack builds or watches.
 
-    An MFE that owns a host carries its port here; one served as a sub-path of
-    the LMS (the topology ol-infrastructure deploys) carries the LMS origin and
-    no port of its own. Only the first case is worth cross-checking against the
-    declared dev port.
+    A local stack runs a single deployment's Open edX, never two at once, so it
+    serves only that deployment's site: the directory named after deploy_name
+    (mit-ol: mitxonline, mitx, xpro), the one dev-hosts.json's deploymentSites
+    maps it to (mitx-staging: mitx), or the only one there is (generic).
+    Building the others would cost a dagger run each for sites nothing reaches.
     """
+    if deploy_name in site_projects:
+        return deploy_name
+    mapped = dev_hosts.get("deploymentSites", {}).get(deploy_name)
+    if mapped:
+        if mapped not in site_projects:
+            fail(
+                "dev-hosts.json maps deployment '" + deploy_name + "' to Site " +
+                "Project '" + mapped + "', which is not a directory in " +
+                frontend_dir + "."
+            )
+        return mapped
+    if len(site_projects) == 1:
+        return site_projects[0]
+    fail(
+        "Deployment '" + deploy_name + "' has no Site Project in " +
+        frontend_dir + " (" + ", ".join(site_projects) + "): no directory of " +
+        "that name, and no entry for it under deploymentSites in " +
+        "shared/src/dev-hosts.json. Local dev serves one site per stack."
+    )
+
+
+def _origin(url):
+    """Return scheme://host[:port] of an absolute URL."""
+    scheme, rest = url.split("://", 1)
+    return scheme + "://" + rest.split("/")[0]
+
+
+def _site_base_url(dev_hosts, site_name, frontend_dir):
     sites = dev_hosts.get("sites", {})
     if site_name not in sites:
         fail(
             "MFE site '" + site_name + "' has no baseUrl in " + frontend_dir +
             "/shared/src/dev-hosts.json."
         )
+    return sites[site_name]
 
-    authority = sites[site_name].split("://")[-1].split("/")[0]
-    parts = authority.split(":")
+
+def _serves_under_lms(dev_hosts, site_name, frontend_dir):
+    """Whether a Site Project is served as the LMS's /apps sub-path.
+
+    That is the topology ol-infrastructure deploys (Fastly's "Handle Site
+    Project routing" in applications/edxapp): the site's baseUrl is the LMS
+    origin, its assets live under /apps/<site>-site/ and its routes under
+    /apps/. A site with an origin of its own gets a host of its own instead,
+    which is vanilla Open edX's topology.
+    """
+    base_url = _site_base_url(dev_hosts, site_name, frontend_dir)
+    return _origin(base_url) == _origin(dev_hosts["lmsBaseUrl"])
+
+
+def _base_url_port(dev_hosts, site_name, frontend_dir):
+    """Return the port in a Site Project's dev ``baseUrl``, or "" if it has none."""
+    base_url = _site_base_url(dev_hosts, site_name, frontend_dir)
+    parts = _origin(base_url).split("://")[1].split(":")
     if len(parts) == 2 and parts[1].isdigit():
         return parts[1]
     return ""
 
 
-def _dev_server_ports(frontend_dir, site_projects):
-    """Return {site: host port} for the hot-reload dev servers.
+def _dev_server_port(frontend_dir, site_name):
+    """Return the host port a site's hot-reload dev server binds.
 
     Declared in ``dev-ports.yaml`` next to the Site Projects rather than
-    derived from each site's baseUrl, since the two answer different questions
+    derived from the site's baseUrl, since the two answer different questions
     — see the comments in that file.
     """
     ports_path = frontend_dir + "/dev-ports.yaml"
     if not os.path.exists(ports_path):
         fail(
             "--mfe-hot-reload needs " + ports_path + ", declaring a host port " +
-            "for each of: " + ", ".join(site_projects) + "."
+            "for " + site_name + "."
         )
     declared = decode_yaml(read_file(ports_path))
-
-    ports = {}
-    for site_name in site_projects:
-        if site_name not in declared:
-            fail(
-                "MFE site '" + site_name + "' has no dev-server port in " +
-                ports_path + "."
-            )
-        ports[site_name] = str(declared[site_name])
-    return ports
+    if site_name not in declared:
+        fail(
+            "MFE site '" + site_name + "' has no dev-server port in " +
+            ports_path + "."
+        )
+    return str(declared[site_name])
 
 def secret_manifest(local_dev, namespace):
     """Build the openedx-secrets Secret from the shared secret-defaults.yaml.
@@ -638,33 +682,55 @@ def setup(cfg):
         if p
     ]
 
-    # Hot-reload serves the MFEs from host dev servers instead of from the
-    # cluster, so the compiled image, Deployment and ingress route are all
-    # skipped for the duration — building them would cost a dagger run per site
-    # to produce something nothing routes to.
-    compiled_sites = [] if mfe_hot_reload else site_projects
+    dev_hosts = _dev_hosts(frontend_dir)
+    active_site = _active_site(site_projects, dev_hosts, deploy_name, frontend_dir)
+    site_dir = frontend_dir + "/" + active_site
+    under_lms = _serves_under_lms(dev_hosts, active_site, frontend_dir)
+    # The asset prefix production builds with (ol-infrastructure's
+    # site_pipeline.py), so a bundle that only works at "/" fails here too.
+    # Named after the deployment, not the site directory: mitx-staging builds
+    # frontend/mitx into /apps/mitx-staging-site/.
+    public_path = "/apps/" + deploy_name + "-site/" if under_lms else ""
+    public_path_flag = (" --public-path " + public_path) if under_lms else ""
+    mfe_service = "mfe-" + active_site
 
-    mfe_images = {}
-
-    for site_name in compiled_sites:
-        site_dir = frontend_dir + "/" + site_name
-        mfe_ref = "openedx-mfe-" + site_name
-        mfe_images[site_name] = mfe_ref
-        tmp_dir = "/tmp/lehrer-mfe-dist/" + site_name
+    if not mfe_hot_reload:
+        # Hot reload serves the site from a host dev server instead, so the
+        # compiled image and its Deployment are skipped for the duration.
+        mfe_image = "openedx-mfe-" + active_site
+        # Under the LMS the bundle sits at its public path inside the image,
+        # and a copy of its index.html at the root is what nginx's SPA
+        # fallback serves for every other /apps/ route. That is the rewrite
+        # Fastly does in production.
+        #
+        # A private directory per build, as for codejail and notes above: a
+        # fixed /tmp path would be one another local user could pre-create,
+        # and a fresh one leaves no previous bundle behind to clear out.
+        export_dir = '"$tmp"/dist' + public_path.rstrip("/")
+        spa_index = (
+            " && cp " + export_dir + '/index.html "$tmp"/dist/index.html'
+            if under_lms else ""
+        )
 
         custom_build(
-            ref=mfe_ref,
+            ref=mfe_image,
             command=(
                 "set -e && " +
-                "mkdir -p " + tmp_dir + " && " +
+                "tmp=$(mktemp -d \"${TMPDIR:-/tmp}/lehrer-mfe-XXXXXX\") && " +
+                "trap 'rm -rf \"$tmp\"' EXIT && " +
                 "dagger --progress=plain call mfe build-site" +
                 " --site-project " + site_dir +
                 shared_src_flag +
-                " export --path " + tmp_dir + "/dist && " +
-                "cp " + local_dev + "/nginx-mfe.conf " + tmp_dir + "/nginx-mfe.conf && " +
+                public_path_flag +
+                " export --path " + export_dir +
+                spa_index + " && " +
+                # dagger export creates directories 0700, which the nginx
+                # worker cannot traverse once the bundle sits below /apps/.
+                'chmod -R a+rX "$tmp"/dist && ' +
+                "cp " + local_dev + '/nginx-mfe.conf "$tmp"/nginx-mfe.conf && ' +
                 "docker build -t $EXPECTED_REF" +
                 " -f " + local_dev + "/Dockerfile.mfe" +
-                " " + tmp_dir + " && " +
+                ' "$tmp" && ' +
                 push_and_prune
             ),
             deps=[site_dir] + mfe_deps_base,
@@ -673,71 +739,72 @@ def setup(cfg):
         )
 
     if mfe_hot_reload:
-        # Each dev server binds the host port declared for its site in
-        # dev-ports.yaml, cross-checked against the baseUrl the bundle is built
-        # with (shared/src/dev-hosts.json): a server listening anywhere other
-        # than where the app points serves a site that points at nothing.
-        #
-        # The port must also stay clear of the ones k3d's loadbalancer binds
-        # (see k3d-config.yaml). It holds those for as long as the cluster is
-        # up, so a dev server can never have one.
+        # The dev server binds the host port declared for the site in
+        # dev-ports.yaml. That port must stay clear of the ones k3d's
+        # loadbalancer binds (see k3d-config.yaml), which it holds for as long
+        # as the cluster is up.
         reserved = {}
         for match in str(read_file(local_dev + "/k3d-config.yaml")).split("- port: ")[1:]:
             reserved[match.split(":")[0].strip()] = True
 
         ports_path = frontend_dir + "/dev-ports.yaml"
-        dev_ports = _dev_server_ports(frontend_dir, site_projects)
-        dev_hosts = _dev_hosts(frontend_dir)
-
-        claimed = {}
-        for site_name in site_projects:
-            site_dir = frontend_dir + "/" + site_name
-            port = dev_ports[site_name]
-
-            if port in reserved:
-                fail(
-                    "MFE site '" + site_name + "' asks for dev-server port " +
-                    port + ", which k3d's loadbalancer binds for the cluster " +
-                    "ingress. Pick a free port in " + ports_path + "."
-                )
-            if port in claimed:
-                fail(
-                    "MFE sites '" + claimed[port] + "' and '" + site_name +
-                    "' both ask for dev-server port " + port + ". Give each " +
-                    "one its own port in " + ports_path + "."
-                )
-            claimed[port] = site_name
-
-            # Only meaningful when the site owns a host. A sub-path baseUrl
-            # carries the LMS origin, so there is nothing to reconcile.
-            base_port = _base_url_port(dev_hosts, site_name, frontend_dir)
-            if base_port and base_port != port:
-                fail(
-                    "MFE site '" + site_name + "' serves on port " + port +
-                    " per " + ports_path + ", but its baseUrl in " +
-                    "shared/src/dev-hosts.json points at port " + base_port +
-                    ". The app would load from an address nothing is " +
-                    "listening on."
-                )
-
-            # A baseUrl host that does not resolve is checked by
-            # `lehrer dev check --deployment-config ...`, not here: a Tiltfile
-            # print() only lands in the Tilt log, mixed in with build output.
-            local_resource(
-                name="mfe-dev-" + site_name,
-                serve_cmd=(
-                    "dagger --progress=plain call mfe watch-site" +
-                    " --site-project " + site_dir +
-                    shared_src_flag +
-                    " up --ports " + port + ":8080"
-                ),
-                # Same reason as lehrer_root on every custom_build above:
-                # serve_cmd otherwise runs in the caller's Tiltfile directory,
-                # which under composition has no dagger.json.
-                serve_dir=lehrer_root,
-                deps=[site_dir] + mfe_deps_base,
-                labels=["mfe"],
+        dev_port = _dev_server_port(frontend_dir, active_site)
+        if dev_port in reserved:
+            fail(
+                "MFE site '" + active_site + "' asks for dev-server port " +
+                dev_port + ", which k3d's loadbalancer binds for the cluster " +
+                "ingress. Pick a free port in " + ports_path + "."
             )
+
+        # A site with a host of its own is reached at its baseUrl directly, so
+        # a dev server listening anywhere else serves a site that points at
+        # nothing. Under the LMS the browser reaches it through the ingress
+        # below instead, and the baseUrl's port is the LMS's.
+        base_port = _base_url_port(dev_hosts, active_site, frontend_dir)
+        if not under_lms and base_port and base_port != dev_port:
+            fail(
+                "MFE site '" + active_site + "' serves on port " + dev_port +
+                " per " + ports_path + ", but its baseUrl in " +
+                "shared/src/dev-hosts.json points at port " + base_port +
+                ". The app would load from an address nothing is " +
+                "listening on."
+            )
+
+        # A baseUrl host that does not resolve is checked by
+        # `lehrer dev check --deployment-config ...`, not here: a Tiltfile
+        # print() only lands in the Tilt log, mixed in with build output.
+        local_resource(
+            name="mfe-dev-" + active_site,
+            serve_cmd=(
+                "dagger --progress=plain call mfe watch-site" +
+                " --site-project " + site_dir +
+                shared_src_flag +
+                public_path_flag +
+                " up --ports " + dev_port + ":8080"
+            ),
+            # Same reason as lehrer_root on every custom_build above:
+            # serve_cmd otherwise runs in the caller's Tiltfile directory,
+            # which under composition has no dagger.json.
+            serve_dir=lehrer_root,
+            deps=[site_dir] + mfe_deps_base,
+            labels=["mfe"],
+        )
+
+        if under_lms:
+            # The cluster's way back out to the dev server on the host. k3d
+            # adds host.k3d.internal to CoreDNS; Traefik follows an
+            # ExternalName Service only with allowExternalNameServices, which
+            # traefik-config.yaml turns on.
+            k8s_yaml(encode_yaml({
+                "apiVersion": "v1",
+                "kind": "Service",
+                "metadata": {"name": mfe_service, "namespace": namespace},
+                "spec": {
+                    "type": "ExternalName",
+                    "externalName": "host.k3d.internal",
+                    "ports": [{"name": "http", "port": int(dev_port)}],
+                },
+            }))
 
     # ------------------------------------------------------------------ #
     # K8s manifests — platform
@@ -971,12 +1038,11 @@ def setup(cfg):
     # K8s manifests — MFE nginx deployments (generated inline)
     # ------------------------------------------------------------------ #
 
-    for site_name in compiled_sites:
-        k8s_yaml(_mfe_workload(
-            namespace, "mfe-" + site_name, mfe_images[site_name], "/"))
+    if not mfe_hot_reload:
+        k8s_yaml(_mfe_workload(namespace, mfe_service, mfe_image, "/"))
 
         k8s_resource(
-            "mfe-" + site_name,
+            mfe_service,
             labels=["mfe"],
         )
 
@@ -1106,8 +1172,7 @@ def setup(cfg):
         # LMS, Studio and notes each get the Traefik entrypoint their host port
         # lands on (local-dev/manifests/traefik-config.yaml) and match no host,
         # so whatever name a deployment's dev-hosts.json gives the LMS reaches
-        # it. The compiled MFEs share the default `web` entrypoint on 8090 and
-        # are told apart by host.
+        # it.
         ingress_yaml = (
             _entrypoint_ingress(namespace, "lms", 8000) +
             _entrypoint_ingress(namespace, "cms", 8010) +
@@ -1146,7 +1211,52 @@ def setup(cfg):
             "            port:\n" +
             "              number: 80\n"
         )
-        if compiled_sites:
+        if under_lms:
+            # /apps/ on the LMS's own entrypoint, as production serves it.
+            # Traefik v2 ranks routers by the length of their rule string, not
+            # their path, so Path(`/ws`) would lose to the LMS's
+            # PathPrefix(`/`). An explicit priority puts every path here above
+            # that catch-all.
+            mfe_port = int(dev_port) if mfe_hot_reload else 80
+            mfe_paths = [("/apps/", "Prefix")]
+            # Apps the site serves at the LMS root (dev-hosts.json rootApps),
+            # matched like Fastly's ^/<app>(/|$): the bare path or below it,
+            # never a longer name that starts the same way.
+            for app in dev_hosts.get("rootApps", {}).get(active_site, []):
+                mfe_paths += [("/" + app, "Exact"), ("/" + app + "/", "Prefix")]
+            if mfe_hot_reload:
+                # webpack-dev-server's client opens its reload socket at /ws on
+                # the page's own origin, which is the LMS's here. Exact, since
+                # Traefik matches a Prefix path as a string prefix and would
+                # take any LMS path that starts with /ws.
+                mfe_paths.append(("/ws", "Exact"))
+            ingress_yaml += "---\n" + str(encode_yaml({
+                "apiVersion": "networking.k8s.io/v1",
+                "kind": "Ingress",
+                "metadata": {
+                    "name": "mfe",
+                    "namespace": namespace,
+                    "annotations": {
+                        "kubernetes.io/ingress.class": "traefik",
+                        "traefik.ingress.kubernetes.io/router.entrypoints": "lms",
+                        "traefik.ingress.kubernetes.io/router.priority": "1000",
+                    },
+                },
+                "spec": {"rules": [{"http": {"paths": [
+                    {
+                        "path": path,
+                        "pathType": path_type,
+                        "backend": {"service": {
+                            "name": mfe_service,
+                            "port": {"number": mfe_port},
+                        }},
+                    }
+                    for path, path_type in mfe_paths
+                ]}}]},
+            }))
+        elif not mfe_hot_reload:
+            # A site with a host of its own is told apart by host on the
+            # default `web` entrypoint, which k3d-config.yaml maps to 8090.
             ingress_yaml += (
                 "---\n" +
                 "apiVersion: networking.k8s.io/v1\n" +
@@ -1158,18 +1268,15 @@ def setup(cfg):
                 "    kubernetes.io/ingress.class: traefik\n" +
                 "    traefik.ingress.kubernetes.io/router.entrypoints: web\n" +
                 "spec:\n" +
-                "  rules:\n"
-            )
-        for site_name in compiled_sites:
-            ingress_yaml += (
-                "  - host: " + site_name + ".localhost\n" +
+                "  rules:\n" +
+                "  - host: " + active_site + ".localhost\n" +
                 "    http:\n" +
                 "      paths:\n" +
                 "      - path: /\n" +
                 "        pathType: Prefix\n" +
                 "        backend:\n" +
                 "          service:\n" +
-                "            name: mfe-" + site_name + "\n" +
+                "            name: " + mfe_service + "\n" +
                 "            port:\n" +
                 "              number: 80\n"
             )

@@ -853,6 +853,14 @@ class AqueductSettings(BaseSettings):
         default="12/hour",
         description=".. setting_name: VIDEO_DOWNLOAD_RATE_LIMIT\n.. setting_default: '12/hour'\n.. setting_description: Per-user rate limit applied to the Studio\nvideo-download endpoint\n(``PUT /api/contentstore/v1/videos/{course_id}/download``). Bounds how\noften a single course author can initiate a multi-video zip download.\nRate format: DRF ``UserRateThrottle`` rate string. See\nhttps://www.django-rest-framework.org/api-guide/throttling/#setting-the-throttling-policy",  # noqa: E501
     )
+    VIDEO_DOWNLOAD_URL_ALLOW_HTTP: bool = Field(
+        default=False,
+        description=".. toggle_name: VIDEO_DOWNLOAD_URL_ALLOW_HTTP\n.. toggle_default: False\n.. toggle_description: When False (the default), the Studio video-download\nendpoint only fetches video URLs that use HTTPS. Set to True in deployments\nwhose video storage serves plain HTTP, such as a local development\nenvironment. Over plain HTTP the server cannot verify who it is talking to,\nso a DNS record that changes between validation and connection is not\ndetected, and such a record can point the fetch at an internal address,\nincluding the link-local cloud metadata service. Before enabling this, block\noutbound traffic to link-local addresses (169.254.0.0/16, fe80::/10) at the\nnetwork level, or require IMDSv2 (or the equivalent on your cloud), which a\nplain GET cannot satisfy. See VIDEO_DOWNLOAD_URL_ALLOW_PRIVATE_IPS for the\naddress checks.\n.. toggle_implementation: DjangoSetting\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2026-11-19",  # noqa: E501
+    )
+    VIDEO_DOWNLOAD_URL_ALLOW_PRIVATE_IPS: bool = Field(
+        default=False,
+        description=".. toggle_name: VIDEO_DOWNLOAD_URL_ALLOW_PRIVATE_IPS\n.. toggle_default: False\n.. toggle_description: When False (the default), the Studio video-download\nendpoint refuses video URLs on private IP address ranges (RFC 1918: 10.x,\n172.16.x, 192.168.x) as a defense against SSRF attacks: course staff can\nput any URL into a course's video records through course import. Set to\nTrue only in deployments whose video storage is on the same private network\nas the Open edX server. Loopback (127.x), link-local (169.254.x) and cloud\nmetadata addresses remain blocked regardless of this toggle. Hostnames,\nincluding those reached through redirects, are resolved and checked the\nsame way. Operators are also encouraged to enforce network-level egress\nfiltering as a complementary control.\n.. toggle_implementation: DjangoSetting\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2026-11-19",  # noqa: E501
+    )
     VIDEO_IMAGE_ASPECT_RATIO: Any = Field(
         default_factory=lambda: 16 / 9.0
     )  # refine type

@@ -25,12 +25,15 @@ dagger call mfe build-site \
 dagger call mfe watch-site \
   --site-project ./deployments/mit-ol/mfe_slot_config/frontend/mitxonline \
   --shared-src   ./deployments/mit-ol/mfe_slot_config/frontend/shared \
+  --public-path  /apps/mitxonline-site/ \
   up --ports 8102:8080
 ```
 
-8102 is this site's entry in `../dev-ports.yaml` and must match the `baseUrl`
-in `site.config.dev.tsx`. `lehrer dev start --mfe-hot-reload` publishes it for
-you; run the command above only to drive one site outside Tilt.
+8102 is this site's entry in `../dev-ports.yaml`. `lehrer dev start
+--deployment-name mitxonline --mfe-hot-reload` runs it for you and routes
+`/apps/` on the LMS (http://localhost:8000/apps/...) to it; run the
+command above only to drive the site outside Tilt, where it is reachable at
+http://localhost:8102/apps/....
 
 ## Local development (outside Dagger)
 

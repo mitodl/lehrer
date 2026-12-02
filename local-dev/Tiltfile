@@ -5,11 +5,11 @@
 #
 #   lehrer dev setup     # create the k3d cluster + bootstrap secrets (once)
 #   lehrer dev start     # tilt up (this file)
-#   lehrer dev start --deployment-config ../deployments/mit-ol --mfe-hot-reload
+#   lehrer dev start --deployment-config ../deployments/mit-ol --deployment-name mitxonline --mfe-hot-reload
 #   lehrer dev stop      # tilt down
 #
 # It can still be invoked directly for debugging:
-#   tilt up --file local-dev/Tiltfile -- --deployment-config ../deployments/mit-ol
+#   tilt up --file local-dev/Tiltfile -- --deployment-config ../deployments/mit-ol --deployment-name mitxonline
 #
 # Prerequisites: run `lehrer dev setup` first to create the k3d cluster and
 # bootstrap secrets.

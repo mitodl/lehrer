@@ -39,6 +39,7 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "CORS_ORIGIN_WHITELIST",
         "CELERY_TIMEZONE",
         "ENABLE_CODEJAIL_REST_SERVICE",
+        "ENABLE_MFE_CONFIG_API",
         "CODE_JAIL_REST_SERVICE_HOST",
         "LANGUAGES",
         "TIME_ZONE",
@@ -380,6 +381,18 @@ def test_theme_dirs_arrive_from_env_colon_separated(
         "/openedx/themes",
         "/extra/themes",
     ]
+
+
+class TestMfeConfigApiFlag:
+    """Master's models no longer declare it; verawood cells sharing them still read it."""
+
+    def test_arrives_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("ENABLE_MFE_CONFIG_API", "true")
+        assert ProductionSettingsMixin().ENABLE_MFE_CONFIG_API is True
+
+    def test_is_left_to_the_base_while_unset(self) -> None:
+        fields_set = ProductionSettingsMixin().model_fields_set
+        assert "ENABLE_MFE_CONFIG_API" not in fields_set
 
 
 class TestCodejailRestServiceFlag:
