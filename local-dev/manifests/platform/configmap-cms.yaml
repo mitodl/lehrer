@@ -61,6 +61,13 @@ data:
   LMS_BASE: "localhost:8000"
   CMS_BASE: "localhost:8010"
 
+  # Studio's home view redirects here and its header resolves it on every
+  # page, so unset, every Studio page raises ImproperlyConfigured. The legacy
+  # authoring MFE lehrer-core.star builds and routes at /authoring on Studio's
+  # entrypoint. lehrer-core.star bakes LMS_BASE_URL and CMS_BASE_URL above
+  # into that bundle.
+  COURSE_AUTHORING_MICROFRONTEND_URL: "http://localhost:8010/authoring"
+
   # Studio login goes through the LMS's OAuth2 provider. The browser is sent to
   # authorize at LMS_BASE_URL (SOCIAL_AUTH_EDX_OAUTH2_PUBLIC_URL_ROOT defaults
   # to it), but the token exchange runs from this pod, which cannot reach the

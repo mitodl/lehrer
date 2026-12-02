@@ -17,6 +17,7 @@ from lehrer.bootstrap.spec import STEPS as BOOTSTRAP_STEPS
 from lehrer.bootstrap.spec import BootstrapSpec
 from lehrer.bootstrap.spec import load as load_bootstrap_spec
 from lehrer.cli import _paths, local_dev
+from lehrer.core.mfe_config import BuildConfig
 
 
 def _cluster_json(nodes_running: list[bool]) -> str:
@@ -222,6 +223,16 @@ class TestTraefikEntrypoints:
         pinned = set(re.findall(r'_entrypoint_ingress\(namespace, "(\w+)"', core))
         assert pinned == set(entrypoints)
 
+    def test_every_inline_ingress_names_a_known_entrypoint(
+        self, entrypoints: dict[str, int]
+    ) -> None:
+        # `web` is the chart's own entrypoint, where the compiled Site
+        # Projects land.
+        core = (_paths.local_dev_dir() / "lehrer-core.star").read_text()
+        named = set(re.findall(r"router\.entrypoints: (\w+)\\n", core))
+        assert named
+        assert named <= set(entrypoints) | {"web"}
+
 
 class TestPortInUse:
     def test_bound_port_reports_in_use(self) -> None:
@@ -263,6 +274,67 @@ def _deployments() -> list[Path]:
 def _manifest(name: str) -> dict[str, Any]:
     path = _paths.local_dev_dir() / "manifests" / "platform" / name
     return yaml.safe_load(path.read_text())
+
+
+class TestAuthoringMfe:
+    """Studio, the LMS and the legacy authoring MFE's build must agree.
+
+    Studio raises ImproperlyConfigured on every page while
+    COURSE_AUTHORING_MICROFRONTEND_URL is unset, and a bundle served somewhere
+    other than its PUBLIC_PATH, or refused by the LMS's CORS check, loads as a
+    blank page or a permanent logged-out state with nothing in the pod logs.
+    """
+
+    def test_studio_points_at_the_routed_prefix(self) -> None:
+        cms = _manifest("configmap-cms.yaml")["data"]
+        assert cms["COURSE_AUTHORING_MICROFRONTEND_URL"] == (
+            cms["CMS_BASE_URL"] + "/authoring"
+        )
+        star = (_paths.local_dev_dir() / "lehrer-core.star").read_text()
+        assert '"PUBLIC_PATH=/authoring/"' in star
+        assert "--build-arg MFE_PATH=authoring" in star
+
+    def test_the_route_is_on_studios_entrypoint_and_spares_its_api(self) -> None:
+        # The Ingress object for the MFE, not the Deployment of the same name.
+        star = (_paths.local_dev_dir() / "lehrer-core.star").read_text()
+        ingress = re.search(
+            r'kind: Ingress\\n"(?:(?!kind: ).)*?name: mfe-authoring\\n"'
+            r"(?:(?!kind: ).)*",
+            star,
+            re.DOTALL,
+        )
+        assert ingress
+        block = ingress.group(0)
+        assert "router.entrypoints: cms\\n" in block
+        paths = re.findall(r"path: (\S+)\\n\" \+\s+\"\s+pathType: (\w+)", block)
+        # A Prefix of bare `/authoring` would also take Studio's
+        # /authoring-api/ routes, since Traefik v2 prefix-matches strings.
+        assert sorted(paths) == [("/authoring", "Exact"), ("/authoring/", "Prefix")]
+
+    def test_lms_lets_studio_refresh_its_token(self) -> None:
+        cms = _manifest("configmap-cms.yaml")["data"]
+        lms = _manifest("configmap-lms.yaml")["data"]
+        assert lms["ENABLE_CORS_HEADERS"] == "true"
+        assert lms["CORS_ALLOW_CREDENTIALS"] == "true"
+        assert cms["CMS_BASE_URL"] in json.loads(lms["CORS_ORIGIN_WHITELIST"])
+        assert cms["CMS_BASE_URL"] in json.loads(lms["CSRF_TRUSTED_ORIGINS"])
+        assert cms["CMS_BASE"] in json.loads(lms["LOGIN_REDIRECT_WHITELIST"])
+
+    @pytest.mark.parametrize("deployment", _deployments(), ids=lambda d: d.name)
+    def test_every_deployment_has_a_legacy_build_config(self, deployment: Path) -> None:
+        legacy = deployment / "mfe_slot_config" / "legacy"
+        BuildConfig.model_validate(
+            yaml.safe_load((legacy / "build_config.yaml").read_text()) or {}
+        )
+        assert (legacy / "Footer.jsx").is_file()
+        # lehrer-core.star loads <deploy_name>/ or default/ from here, and each
+        # build_manifest cell's deployment name has to find one.
+        manifest = yaml.safe_load((deployment / "build_manifest.yaml").read_text())
+        for cell in manifest["cells"]:
+            slot_dir = legacy / cell["deployment"]
+            if not slot_dir.is_dir():
+                slot_dir = legacy / "default"
+            assert (slot_dir / "common-mfe-config.env.jsx").is_file(), cell
 
 
 class TestProvisioningManifests:

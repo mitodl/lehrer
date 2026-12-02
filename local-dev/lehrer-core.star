@@ -180,6 +180,52 @@ def _entrypoint_ingress(namespace, service, port):
     )
 
 
+def _mfe_workload(namespace, name, image, ready_path):
+    """Deployment and Service for an nginx image serving a built MFE on port 80.
+
+    ready_path is a path that image serves 200 on, which differs by how the
+    bundle is laid out inside it.
+    """
+    labels = {"app": name}
+    deployment = {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": name, "namespace": namespace},
+        "spec": {
+            "replicas": 1,
+            "selector": {"matchLabels": labels},
+            "template": {
+                "metadata": {"labels": labels},
+                "spec": {"containers": [{
+                    "name": "mfe",
+                    "image": image,
+                    "ports": [{"containerPort": 80}],
+                    "readinessProbe": {
+                        "httpGet": {"path": ready_path, "port": 80},
+                        "initialDelaySeconds": 5,
+                        "periodSeconds": 10,
+                    },
+                    "resources": {
+                        "requests": {"memory": "64Mi", "cpu": "50m"},
+                        "limits": {"memory": "128Mi", "cpu": "200m"},
+                    },
+                }]},
+            },
+        },
+    }
+    service = {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {"name": name, "namespace": namespace},
+        "spec": {
+            "selector": labels,
+            "ports": [{"name": "http", "port": 80, "targetPort": 80}],
+            "type": "ClusterIP",
+        },
+    }
+    return encode_yaml_stream([deployment, service])
+
+
 def setup(cfg):
     """Deploy the full Open edX local dev stack from the given configuration."""
 
@@ -926,60 +972,131 @@ def setup(cfg):
     # ------------------------------------------------------------------ #
 
     for site_name in compiled_sites:
-        k8s_yaml(blob(
-            "apiVersion: apps/v1\n" +
-            "kind: Deployment\n" +
-            "metadata:\n" +
-            "  name: mfe-" + site_name + "\n" +
-            "  namespace: " + namespace + "\n" +
-            "spec:\n" +
-            "  replicas: 1\n" +
-            "  selector:\n" +
-            "    matchLabels:\n" +
-            "      app: mfe-" + site_name + "\n" +
-            "  template:\n" +
-            "    metadata:\n" +
-            "      labels:\n" +
-            "        app: mfe-" + site_name + "\n" +
-            "    spec:\n" +
-            "      containers:\n" +
-            "      - name: mfe\n" +
-            "        image: " + mfe_images[site_name] + "\n" +
-            "        ports:\n" +
-            "        - containerPort: 80\n" +
-            "        readinessProbe:\n" +
-            "          httpGet:\n" +
-            "            path: /\n" +
-            "            port: 80\n" +
-            "          initialDelaySeconds: 5\n" +
-            "          periodSeconds: 10\n" +
-            "        resources:\n" +
-            "          requests:\n" +
-            "            memory: 64Mi\n" +
-            "            cpu: 50m\n" +
-            "          limits:\n" +
-            "            memory: 128Mi\n" +
-            "            cpu: 200m\n" +
-            "---\n" +
-            "apiVersion: v1\n" +
-            "kind: Service\n" +
-            "metadata:\n" +
-            "  name: mfe-" + site_name + "\n" +
-            "  namespace: " + namespace + "\n" +
-            "spec:\n" +
-            "  selector:\n" +
-            "    app: mfe-" + site_name + "\n" +
-            "  ports:\n" +
-            "  - name: http\n" +
-            "    port: 80\n" +
-            "    targetPort: 80\n" +
-            "  type: ClusterIP\n"
-        ))
+        k8s_yaml(_mfe_workload(
+            namespace, "mfe-" + site_name, mfe_images[site_name], "/"))
 
         k8s_resource(
             "mfe-" + site_name,
             labels=["mfe"],
         )
+
+    # ------------------------------------------------------------------ #
+    # Legacy authoring MFE (Traefik standalone only)
+    # ------------------------------------------------------------------ #
+
+    # Studio's home view redirects to COURSE_AUTHORING_MICROFRONTEND_URL and
+    # its header template resolves the same URL on every page, so without an
+    # authoring MFE every Studio page raises ImproperlyConfigured. No release
+    # publishes a frontend-base authoring app yet (frontend-app-authoring is
+    # on frontend-platform on master, release/verawood and release/ulmo), so
+    # the Site Projects cannot carry it and every release builds the legacy
+    # one. Once a release ships a frontend-base authoring app, that release's
+    # Site Project should serve it instead and this build should skip it.
+    #
+    # Served at /authoring on Studio's own origin, as production does
+    # (ol-infrastructure's mfe pipeline builds it with BASE_URL
+    # https://<studio>/authoring). On the same origin as Studio, the bundle
+    # reads the LMS's host-only localhost cookies and calls Studio's APIs
+    # without CORS; only its /login_refresh to the LMS is cross-origin, which
+    # configmap-lms.yaml allows.
+    #
+    # An APISIX caller builds and routes its own (ol-infrastructure's
+    # local-dev/apps/openedx/Tiltfile), with its hostnames baked in.
+    if ingress == "traefik":
+        legacy_slot_config = dep_cfg + "/mfe_slot_config/legacy"
+        if not os.path.exists(legacy_slot_config + "/build_config.yaml"):
+            fail(
+                "no build_config.yaml in " + legacy_slot_config + ". Local dev " +
+                "builds the legacy authoring MFE from it; an empty `mfes: {}` " +
+                "is enough (see deployments/generic)."
+            )
+        # The slot config directory holding <deployment>/common-mfe-config.env.jsx.
+        # The generic deployment keeps its as default/, the name its Site
+        # Project goes by too.
+        legacy_deployment = deploy_name
+        if not os.path.exists(legacy_slot_config + "/" + deploy_name):
+            legacy_deployment = "default"
+        if not os.path.exists(
+            legacy_slot_config + "/" + legacy_deployment + "/common-mfe-config.env.jsx"
+        ):
+            fail(
+                "no " + deploy_name + "/ or default/ directory with a " +
+                "common-mfe-config.env.jsx in " + legacy_slot_config + ". The " +
+                "legacy authoring MFE build loads its slot config from there."
+            )
+
+        # The bundle bakes these in, so they come from the ConfigMap the
+        # platform reads rather than being restated here.
+        cms_urls = decode_yaml(read_file(
+            local_dev + "/manifests/platform/configmap-cms.yaml"
+        ))["data"]
+        lms_url = cms_urls["LMS_BASE_URL"]
+        studio_url = cms_urls["CMS_BASE_URL"]
+        authoring_env = [
+            "APP_ID=authoring",
+            "PUBLIC_PATH=/authoring/",
+            "BASE_URL=" + studio_url + "/authoring",
+            "LMS_BASE_URL=" + lms_url,
+            "STUDIO_BASE_URL=" + studio_url,
+            "LOGIN_URL=" + lms_url + "/login",
+            "LOGOUT_URL=" + lms_url + "/logout",
+            "REFRESH_ACCESS_TOKEN_ENDPOINT=" + lms_url + "/login_refresh",
+            # The names the LMS sets (JWT_AUTH_COOKIE_HEADER_PAYLOAD and
+            # EDXMKTG_USER_INFO_COOKIE_NAME defaults). frontend-app-authoring's
+            # .env leaves these and CSRF_TOKEN_API_PATH empty, which matches
+            # no cookie and no endpoint.
+            "ACCESS_TOKEN_COOKIE_NAME=edx-jwt-cookie-header-payload",  # pragma: allowlist secret
+            "USER_INFO_COOKIE_NAME=edx-user-info",
+            "LANGUAGE_PREFERENCE_COOKIE_NAME=openedx-language-preference",  # pragma: allowlist secret
+            "CSRF_TOKEN_API_PATH=/csrf/api/v1/token",  # pragma: allowlist secret
+            "SITE_NAME=Open edX",
+            "DEPLOYMENT_NAME=" + deploy_name,
+        ]
+        authoring_branch = "master" if release_name == "master" else "release/" + release_name
+        authoring_ctx = "/tmp/lehrer-mfe-dist/authoring"
+
+        custom_build(
+            ref="openedx-mfe-authoring",
+            command=(
+                "set -e && " +
+                "rm -rf " + authoring_ctx + " && " +
+                "mkdir -p " + authoring_ctx + " && " +
+                "dagger --progress=plain call mfe build-legacy-configured" +
+                " --mfe-name authoring" +
+                " --mfe-repo https://github.com/openedx/frontend-app-authoring" +
+                " --mfe-branch " + authoring_branch +
+                " --release-name " + release_name +
+                " --deployment-name " + legacy_deployment +
+                " --slot-config " + legacy_slot_config +
+                # The function defaults to 20; frontend-app-authoring's .nvmrc
+                # asks for 24 on master, release/verawood and release/ulmo.
+                " --node-version 24" +
+                # dagger takes a list argument comma-separated, so no value
+                # above may contain a comma.
+                " --env-vars '" + ",".join(authoring_env) + "'" +
+                " export --path " + authoring_ctx + "/dist && " +
+                "cp " + local_dev + "/nginx-mfe-legacy.conf.template " + authoring_ctx + "/ && " +
+                "docker build -t $EXPECTED_REF --build-arg MFE_PATH=authoring" +
+                " -f " + local_dev + "/Dockerfile.mfe-legacy " + authoring_ctx + " && " +
+                push_and_prune
+            ),
+            # The upstream source is cloned inside dagger, so there is nothing
+            # local to watch for it. Dagger caches that clone by its arguments,
+            # so a trigger rebuilds from the cached checkout; new upstream
+            # commits arrive once the engine's cache drops it.
+            deps=[
+                legacy_slot_config,
+                local_dev + "/Dockerfile.mfe-legacy",
+                local_dev + "/nginx-mfe-legacy.conf.template",
+            ],
+            skips_local_docker=True,
+            dir=lehrer_root,
+        )
+
+        # Ready on the prefix: the nginx config 404s everything outside it.
+        k8s_yaml(_mfe_workload(
+            namespace, "mfe-authoring", "openedx-mfe-authoring", "/authoring/"))
+        k8s_resource("mfe-authoring", labels=["mfe"])
 
     # ------------------------------------------------------------------ #
     # Ingress (Traefik standalone only; APISIX handled by caller)
@@ -994,7 +1111,40 @@ def setup(cfg):
         ingress_yaml = (
             _entrypoint_ingress(namespace, "lms", 8000) +
             _entrypoint_ingress(namespace, "cms", 8010) +
-            _entrypoint_ingress(namespace, "notes", 8000)
+            _entrypoint_ingress(namespace, "notes", 8000) +
+            # /authoring on Studio's entrypoint goes to the legacy authoring
+            # MFE. A router of its own, so Traefik's default priority (rule
+            # length) puts it ahead of the cms Ingress's `/`. Prefix
+            # `/authoring/` plus Exact `/authoring` rather than Prefix
+            # `/authoring`: Traefik v2 matches a Prefix path as a plain string
+            # prefix, which would also take Studio's own /authoring-api/.
+            "---\n" +
+            "apiVersion: networking.k8s.io/v1\n" +
+            "kind: Ingress\n" +
+            "metadata:\n" +
+            "  name: mfe-authoring\n" +
+            "  namespace: " + namespace + "\n" +
+            "  annotations:\n" +
+            "    kubernetes.io/ingress.class: traefik\n" +
+            "    traefik.ingress.kubernetes.io/router.entrypoints: cms\n" +
+            "spec:\n" +
+            "  rules:\n" +
+            "  - http:\n" +
+            "      paths:\n" +
+            "      - path: /authoring/\n" +
+            "        pathType: Prefix\n" +
+            "        backend:\n" +
+            "          service:\n" +
+            "            name: mfe-authoring\n" +
+            "            port:\n" +
+            "              number: 80\n" +
+            "      - path: /authoring\n" +
+            "        pathType: Exact\n" +
+            "        backend:\n" +
+            "          service:\n" +
+            "            name: mfe-authoring\n" +
+            "            port:\n" +
+            "              number: 80\n"
         )
         if compiled_sites:
             ingress_yaml += (

@@ -1,0 +1,8 @@
+---
+# yaml-language-server: $schema=../../../../build_config.schema.json
+# Legacy MFE build customizations for the generic deployment: none. It exists
+# because `dagger call mfe build-legacy-configured` reads this file, and local
+# dev builds the legacy authoring MFE through that function for every
+# deployment (see deployments/mit-ol/mfe_slot_config/legacy/build_config.yaml
+# for an operator that customizes).
+mfes: {}
