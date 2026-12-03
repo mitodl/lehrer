@@ -342,7 +342,10 @@ class OpenedxCodejail:
                 f"curl -fsSL -o pyproject.toml {shlex.quote(pyproject_url)} && "
                 f"curl -fsSL -o uv.lock {shlex.quote(lock_url)} && "
                 "pip install --quiet uv && "
-                "uv sync --no-cache --locked --active --no-install-project --inexact && "
+                # --compile-bytecode: codejail runs `python -B`, so without
+                # shipped .pyc files every run recompiles numpy and sympy.
+                "uv sync --no-cache --locked --active --no-install-project --inexact "
+                "--compile-bytecode && "
                 # uv is only a build tool; keep it out of the venv that runs
                 # course code.
                 "pip uninstall --quiet --yes uv"
