@@ -106,6 +106,58 @@ CODEJAIL_SERVICE_UNSAFELY_FIX = source_patch_script(
     name="codejailservice optional unsafely",
 )
 
+# codejail kills a run at REALTIME by its process group, so processes jailed
+# code moves into a new session survive, and while they sleep RLIMIT_CPU never
+# fires. They hold the sandbox user's NPROC quota until the container restarts,
+# and once it is full every jailed run fails. Each run kills them first: every
+# legitimate run ends within its REALTIME, so a sandbox process older than
+# twice the longest REALTIME (overrides included) is left over. With REALTIME
+# off anywhere the age says nothing, so nothing is killed. pkill sees only the
+# container's own processes; the image's sudoers lets the service user run it.
+CODEJAIL_REAP_LEFTOVERS_MARKER = "# lehrer: kill sandbox processes left over"
+CODEJAIL_REAP_LEFTOVERS_FIX = source_patch_script(
+    path_expr='importlib.util.find_spec("codejail.jail_code").origin',
+    old="        # Run the subprocess.\n",
+    new=f"""\
+        {CODEJAIL_REAP_LEFTOVERS_MARKER} by earlier runs.
+        _realtimes = [LIMITS["REALTIME"]] + [
+            _overrides.get("REALTIME", LIMITS["REALTIME"])
+            for _overrides in LIMIT_OVERRIDES.values()
+        ]
+        if user and all(_realtimes):
+            import subprocess
+
+            subprocess.call(
+                ["sudo", "pkill", "-9", "-u", user,
+                 "--older", str(2 * max(_realtimes) + 1)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+        # Run the subprocess.
+""",
+    fixed_marker=CODEJAIL_REAP_LEFTOVERS_MARKER,
+    name="codejail leftover-process reaper",
+)
+
+
+def require_codejail_settings(config_entries: list[str]) -> None:
+    """Fail unless a deployment's codejail_config ships its settings module.
+
+    codejailservice's own settings switch every resource limit off, so a
+    deployment without its own would run jailed code unlimited.
+
+    :param config_entries: File names in the deployment's codejail_config.
+    :raises ValueError: When codejail_settings.py is missing.
+    """
+    if CODEJAIL_SETTINGS_FILE not in config_entries:
+        msg = (
+            f"codejail_config has no {CODEJAIL_SETTINGS_FILE}: it must define "
+            "DeploymentConfig with resource limits for jailed code (see "
+            "docs/creating-a-deployment.md)"
+        )
+        raise ValueError(msg)
+
 
 @object_type
 class OpenedxCodejail:
@@ -296,14 +348,7 @@ class OpenedxCodejail:
         sudoers_file = codejail_config.file("01-sandbox")
         container = container.with_file("/etc/sudoers.d/01-sandbox", sudoers_file)
 
-        # codejailservice's own settings switch every resource limit off, so a
-        # deployment without its own would run jailed code unlimited.
-        if CODEJAIL_SETTINGS_FILE not in await codejail_config.entries():
-            raise ValueError(
-                f"codejail_config has no {CODEJAIL_SETTINGS_FILE}: it must define "
-                "DeploymentConfig with resource limits for jailed code (see "
-                "docs/creating-a-deployment.md)"
-            )
+        require_codejail_settings(await codejail_config.entries())
         container = container.with_file(
             "/codejail/codejailservice/deployment_settings.py",
             codejail_config.file(CODEJAIL_SETTINGS_FILE),
@@ -376,6 +421,7 @@ class OpenedxCodejail:
                 SANDBOX_SITECUSTOMIZE,
             )
             .with_exec(["/sandbox/venv/bin/python", "-c", CODEJAIL_EMPTY_ENV_FIX])
+            .with_exec(["/sandbox/venv/bin/python", "-c", CODEJAIL_REAP_LEFTOVERS_FIX])
             .with_exec(
                 ["/sandbox/venv/bin/python", "-c", CODEJAIL_SERVICE_UNSAFELY_FIX]
             )
