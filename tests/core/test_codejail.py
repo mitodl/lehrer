@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +13,10 @@ from lehrer.core.codejail import (
     CODEJAIL_REAP_LEFTOVERS_FIX,
     CODEJAIL_SERVICE_UNSAFELY_FIX,
     CODEJAIL_SETTINGS_FILE,
+    SANDBOX_ID,
+    SANDBOX_SITECUSTOMIZE,
     require_codejail_settings,
+    sandbox_sitecustomize,
     source_patch_script,
 )
 
@@ -233,3 +238,174 @@ def test_codejail_config_must_ship_settings() -> None:
     require_codejail_settings(["01-sandbox", CODEJAIL_SETTINGS_FILE])
     with pytest.raises(ValueError, match=CODEJAIL_SETTINGS_FILE):
         require_codejail_settings(["01-sandbox"])
+
+
+seccomp_platform = pytest.mark.skipif(
+    sys.platform != "linux" or platform.machine() not in {"x86_64", "aarch64"},
+    reason="the sandbox network filter is Linux seccomp for x86_64 and aarch64",
+)
+
+# Run under the rendered sitecustomize. Prints one line per probe.
+NETWORK_PROBE = """\
+import ctypes, errno, platform, socket, subprocess, sys
+
+def probe(name, family):
+    try:
+        socket.socket(family, socket.SOCK_STREAM).close()
+        print(name, "allowed")
+    except PermissionError:
+        print(name, "denied")
+
+probe("inet", socket.AF_INET)
+probe("inet6", socket.AF_INET6)
+probe("unix", socket.AF_UNIX)
+libc = ctypes.CDLL(None, use_errno=True)
+params = ctypes.create_string_buffer(120)
+result = libc.syscall(425, 1, params)
+print("io_uring", "denied" if result == -1 and ctypes.get_errno() == errno.EACCES else "allowed")
+# request_key, keyctl: x86_64 then aarch64 numbers.
+request_key_nr, keyctl_nr = {"x86_64": (249, 250), "aarch64": (218, 219)}[platform.machine()]
+result = libc.syscall(request_key_nr, b"user", b"probe", None, 0)
+print("request_key", "denied" if result == -1 and ctypes.get_errno() == errno.EACCES else "allowed")
+result = libc.syscall(keyctl_nr, 0, -3, 0)  # KEYCTL_GET_KEYRING_ID, session keyring
+print("keyctl", "denied" if result == -1 and ctypes.get_errno() == errno.EACCES else "allowed")
+child = subprocess.run(
+    [sys.executable, "-S", "-c",
+     "import socket\\ntry:\\n socket.socket(socket.AF_INET); print('allowed')\\n"
+     "except PermissionError: print('denied')"],
+    capture_output=True, text=True, check=True,
+)
+print("child-inet", child.stdout.strip())
+"""
+
+
+def _probe_network(tmp_path: Path, sandbox_uid: int) -> dict[str, str]:
+    (tmp_path / "sitecustomize.py").write_text(sandbox_sitecustomize(sandbox_uid))
+    result = _run(NETWORK_PROBE, pythonpath=tmp_path)
+    assert result.returncode == 0, result.stderr
+    return dict(line.split() for line in result.stdout.splitlines())
+
+
+@seccomp_platform
+def test_sandbox_uid_gets_no_network(tmp_path: Path) -> None:
+    assert _probe_network(tmp_path, os.getuid()) == {
+        "inet": "denied",
+        "inet6": "denied",
+        "unix": "allowed",
+        "io_uring": "denied",
+        "request_key": "denied",
+        "keyctl": "denied",
+        "child-inet": "denied",
+    }
+
+
+@seccomp_platform
+def test_other_uids_keep_the_network(tmp_path: Path) -> None:
+    probes = _probe_network(tmp_path, os.getuid() + 1)
+    assert probes["inet"] == "allowed"
+    assert probes["keyctl"] == "allowed"
+    assert probes["child-inet"] == "allowed"
+
+
+def test_image_sitecustomize_targets_the_sandbox_user() -> None:
+    assert f"os.getuid() == {SANDBOX_ID}:" in SANDBOX_SITECUSTOMIZE
+
+
+# An unconfined process of the same UID, attachable by any process the way
+# every process is under kernel.yama.ptrace_scope 0.
+ATTACHABLE_TARGET = """\
+import ctypes, sys, time
+ctypes.CDLL(None).prctl(0x59616D61, ctypes.c_ulong(-1 % 2**64), 0, 0, 0)  # PR_SET_PTRACER_ANY
+print("ready", flush=True)
+time.sleep(30)
+"""
+
+HIJACK_PROBE = """\
+import os, sys
+pid = int(sys.argv[1])
+try:
+    open(f"/proc/{pid}/mem", "rb").close()
+    print("mem allowed")
+except PermissionError:
+    print("mem denied")
+try:
+    os.kill(pid, 0)
+    print("signal allowed")
+except PermissionError:
+    print("signal denied")
+"""
+
+
+def _probe_hijack(tmp_path: Path, sandbox_uid: int) -> dict[str, str]:
+    (tmp_path / "sitecustomize.py").write_text(sandbox_sitecustomize(sandbox_uid))
+    target = subprocess.Popen(
+        [sys.executable, "-S", "-c", ATTACHABLE_TARGET],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert target.stdout is not None
+        assert target.stdout.readline().strip() == "ready"
+        result = subprocess.run(
+            [sys.executable, "-c", HIJACK_PROBE, str(target.pid)],
+            env={"PYTHONPATH": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        target.kill()
+        target.wait()
+    assert result.returncode == 0, result.stderr
+    return dict(line.split() for line in result.stdout.splitlines())
+
+
+@seccomp_platform
+def test_sandbox_uid_cannot_reach_unconfined_processes(tmp_path: Path) -> None:
+    assert _probe_hijack(tmp_path, os.getuid()) == {
+        "mem": "denied",
+        "signal": "denied",
+    }
+
+
+@seccomp_platform
+def test_other_uids_can_reach_their_own_processes(tmp_path: Path) -> None:
+    assert _probe_hijack(tmp_path, os.getuid() + 1) == {
+        "mem": "allowed",
+        "signal": "allowed",
+    }
+
+
+def _run_with_failing_confinement(
+    tmp_path: Path, *, close_stderr: bool
+) -> subprocess.CompletedProcess[str]:
+    source = sandbox_sitecustomize(os.getuid()).replace(
+        "def _confine() -> None:\n",
+        "def _confine() -> None:\n    raise OSError('confinement unavailable')\n",
+        1,
+    )
+    (tmp_path / "sitecustomize.py").write_text(source)
+    return subprocess.run(
+        [sys.executable, "-c", "print('jailed code ran')"],
+        env={"PYTHONPATH": str(tmp_path)},
+        capture_output=not close_stderr,
+        stdout=subprocess.PIPE if close_stderr else None,
+        text=True,
+        check=False,
+        preexec_fn=(lambda: os.close(2)) if close_stderr else None,  # noqa: PLW1509
+    )
+
+
+@seccomp_platform
+def test_failed_confinement_stops_jailed_code(tmp_path: Path) -> None:
+    result = _run_with_failing_confinement(tmp_path, close_stderr=False)
+    assert result.returncode == 1
+    assert "jailed code ran" not in result.stdout
+    assert "sandbox confinement failed" in result.stderr
+
+
+@seccomp_platform
+def test_failed_confinement_stops_jailed_code_without_stderr(tmp_path: Path) -> None:
+    result = _run_with_failing_confinement(tmp_path, close_stderr=True)
+    assert result.returncode == 1
+    assert "jailed code ran" not in result.stdout
