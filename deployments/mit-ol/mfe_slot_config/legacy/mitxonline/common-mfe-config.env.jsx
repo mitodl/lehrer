@@ -74,12 +74,12 @@ const addFooterSubSlotsOverride = (config) => {
 
 	const footerLegalLinks = [
 		{
-			url: `${getLearnBaseURL()}/about`,
+			url: `${process.env.MIT_LEARN_BASE_URL}/about`,
 			title: "About Us",
 			messageId: "footer.links.about.us",
 		},
 		{
-			url: `${getLearnBaseURL()}/terms`,
+			url: `${process.env.MIT_LEARN_BASE_URL}/terms`,
 			title: "Terms of Service",
 			messageId: "footer.links.terms.of.service",
 		},
