@@ -247,7 +247,7 @@ seccomp_platform = pytest.mark.skipif(
 
 # Run under the rendered sitecustomize. Prints one line per probe.
 NETWORK_PROBE = """\
-import ctypes, errno, socket, subprocess, sys
+import ctypes, errno, platform, socket, subprocess, sys
 
 def probe(name, family):
     try:
@@ -263,6 +263,12 @@ libc = ctypes.CDLL(None, use_errno=True)
 params = ctypes.create_string_buffer(120)
 result = libc.syscall(425, 1, params)
 print("io_uring", "denied" if result == -1 and ctypes.get_errno() == errno.EACCES else "allowed")
+# request_key, keyctl: x86_64 then aarch64 numbers.
+request_key_nr, keyctl_nr = {"x86_64": (249, 250), "aarch64": (218, 219)}[platform.machine()]
+result = libc.syscall(request_key_nr, b"user", b"probe", None, 0)
+print("request_key", "denied" if result == -1 and ctypes.get_errno() == errno.EACCES else "allowed")
+result = libc.syscall(keyctl_nr, 0, -3, 0)  # KEYCTL_GET_KEYRING_ID, session keyring
+print("keyctl", "denied" if result == -1 and ctypes.get_errno() == errno.EACCES else "allowed")
 child = subprocess.run(
     [sys.executable, "-S", "-c",
      "import socket\\ntry:\\n socket.socket(socket.AF_INET); print('allowed')\\n"
@@ -287,6 +293,8 @@ def test_sandbox_uid_gets_no_network(tmp_path: Path) -> None:
         "inet6": "denied",
         "unix": "allowed",
         "io_uring": "denied",
+        "request_key": "denied",
+        "keyctl": "denied",
         "child-inet": "denied",
     }
 
@@ -295,6 +303,7 @@ def test_sandbox_uid_gets_no_network(tmp_path: Path) -> None:
 def test_other_uids_keep_the_network(tmp_path: Path) -> None:
     probes = _probe_network(tmp_path, os.getuid() + 1)
     assert probes["inet"] == "allowed"
+    assert probes["keyctl"] == "allowed"
     assert probes["child-inet"] == "allowed"
 
 

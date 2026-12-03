@@ -39,8 +39,9 @@ SANDBOX_CALLER_ID = 51874
 # pod's network namespace with the service, and a Kubernetes NetworkPolicy
 # only starts applying some time after the pod does, so the sandbox user gets
 # a seccomp filter of its own: socket() fails with EACCES for anything but
-# AF_UNIX, io_uring (which can open sockets without calling socket()) is
-# refused, and a syscall from any other ABI kills the process.
+# AF_UNIX, io_uring (which can open sockets without calling socket()) and the
+# keyring calls are refused, and a syscall from any other ABI kills the
+# process.
 #
 # Other sandbox-UID processes run without that filter: codejail's cleanup
 # `find` after each run, and every jailed interpreter until it reaches this
@@ -65,11 +66,12 @@ def _confine() -> None:
     import platform
     import socket
 
-    # Audit arch, socket, io_uring_setup.
-    arch, socket_nr, io_uring_setup_nr = {
-        "x86_64": (0xC000003E, 41, 425),
-        "aarch64": (0xC00000B7, 198, 425),
+    # Audit arch, socket, io_uring_setup, add_key, request_key, keyctl.
+    arch, socket_nr, io_uring_setup_nr, *key_nrs = {
+        "x86_64": (0xC000003E, 41, 425, 248, 249, 250),
+        "aarch64": (0xC00000B7, 198, 425, 217, 218, 219),
     }[platform.machine()]
+    add_key_nr, request_key_nr, keyctl_nr = key_nrs
     load = 0x20  # BPF_LD | BPF_W | BPF_ABS
     jeq = 0x15  # BPF_JMP | BPF_JEQ | BPF_K
     jge = 0x35  # BPF_JMP | BPF_JGE | BPF_K
@@ -79,12 +81,17 @@ def _confine() -> None:
     kill = 0x80000000
     # Offsets into struct seccomp_data: nr 0, arch 4, low half of args[0] 16.
     # Jump targets count from the instruction after the jump.
+    # The keyring calls are refused because request_key("dns_resolver", ...)
+    # has the host run a DNS lookup for the caller where that upcall is set up.
     program = [
         (load, 0, 0, 4),
-        (jeq, 0, 9, arch),  # another ABI: kill
+        (jeq, 0, 12, arch),  # another ABI: kill
         (load, 0, 0, 0),
-        (jge, 7, 0, 0x40000000),  # x32 syscall: kill
-        (jeq, 4, 0, io_uring_setup_nr),  # deny
+        (jge, 10, 0, 0x40000000),  # x32 syscall: kill
+        (jeq, 7, 0, io_uring_setup_nr),  # deny
+        (jeq, 6, 0, add_key_nr),  # deny
+        (jeq, 5, 0, request_key_nr),  # deny
+        (jeq, 4, 0, keyctl_nr),  # deny
         (jeq, 1, 0, socket_nr),
         (ret, 0, 0, allow),
         (load, 0, 0, 16),  # socket()'s domain
