@@ -174,8 +174,9 @@ class OpenedxCodejail:
                     "debian",
                 ]
             )
-            .with_exec(["chown", "-R", "sandbox:sandbox", "/sandbox/venv"])
         )
+        # /sandbox/venv stays owned by root: the sandbox user only needs to read
+        # and execute it, as in codejail's documented setup.
 
         # Update PATH to use virtualenv. VIRTUAL_ENV is also needed by any
         # `uv sync --active` call below (python_deps_install_script's
