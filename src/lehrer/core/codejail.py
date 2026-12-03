@@ -163,8 +163,10 @@ if os.getuid() == {sandbox_uid}:
     try:
         _confine()
     except BaseException as _error:
-        os.write(2, f"sandbox confinement failed: {_error!r}\\n".encode())
-        os._exit(1)
+        try:
+            os.write(2, f"sandbox confinement failed: {_error!r}\\n".encode())
+        finally:
+            os._exit(1)
 """
 
 

@@ -374,3 +374,38 @@ def test_other_uids_can_reach_their_own_processes(tmp_path: Path) -> None:
         "mem": "allowed",
         "signal": "allowed",
     }
+
+
+def _run_with_failing_confinement(
+    tmp_path: Path, *, close_stderr: bool
+) -> subprocess.CompletedProcess[str]:
+    source = sandbox_sitecustomize(os.getuid()).replace(
+        "def _confine() -> None:\n",
+        "def _confine() -> None:\n    raise OSError('confinement unavailable')\n",
+        1,
+    )
+    (tmp_path / "sitecustomize.py").write_text(source)
+    return subprocess.run(
+        [sys.executable, "-c", "print('jailed code ran')"],
+        env={"PYTHONPATH": str(tmp_path)},
+        capture_output=not close_stderr,
+        stdout=subprocess.PIPE if close_stderr else None,
+        text=True,
+        check=False,
+        preexec_fn=(lambda: os.close(2)) if close_stderr else None,  # noqa: PLW1509
+    )
+
+
+@seccomp_platform
+def test_failed_confinement_stops_jailed_code(tmp_path: Path) -> None:
+    result = _run_with_failing_confinement(tmp_path, close_stderr=False)
+    assert result.returncode == 1
+    assert "jailed code ran" not in result.stdout
+    assert "sandbox confinement failed" in result.stderr
+
+
+@seccomp_platform
+def test_failed_confinement_stops_jailed_code_without_stderr(tmp_path: Path) -> None:
+    result = _run_with_failing_confinement(tmp_path, close_stderr=True)
+    assert result.returncode == 1
+    assert "jailed code ran" not in result.stdout
