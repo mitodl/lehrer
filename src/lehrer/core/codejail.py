@@ -576,8 +576,18 @@ class OpenedxCodejail:
         # Switch to debian user
         container = container.with_user("debian")
 
-        # Set entrypoint
+        # Start one interpreter as the sandbox user before the service. Its
+        # sitecustomize exits non-zero when it can't confine jailed code (e.g.
+        # a kernel without Landlock ABI 6), so the container exits and never
+        # becomes ready, rather than serving and failing every grading run.
         container = container.with_entrypoint(
+            [
+                "sh",
+                "-c",
+                'sudo -u sandbox /sandbox/venv/bin/python -c pass && exec "$@"',
+                "sh",
+            ]
+        ).with_default_args(
             [
                 "gunicorn",
                 "-b",
