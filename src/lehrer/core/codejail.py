@@ -22,6 +22,30 @@ CODEJAIL_SERVICE_SANDBOX_URL = (
     "requirements/sandbox"
 )
 
+# edx-codejail starts `sudo -u <sandbox user>` with env={}, and Debian trixie's
+# sudo 1.9.16p2-3+deb13u5 segfaults on an empty environment, so every jailed
+# run exits with status -11. glibc strips TMPDIR and LD_* from a setuid
+# program's environment, so the replacement must be a variable glibc keeps;
+# sudo's env_reset then drops it before the jailed code runs. Fixed upstream in
+# https://github.com/openedx/codejail/pull/347 (JAILED_PROCESS_ENV); this is a
+# no-op once an installed edx-codejail carries that fix, and fails the build if
+# jail_code.py has neither shape.
+CODEJAIL_EMPTY_ENV_FIX = """\
+import pathlib
+import sys
+
+import codejail.jail_code
+
+path = pathlib.Path(codejail.jail_code.__file__)
+source = path.read_text()
+if "JAILED_PROCESS_ENV" in source:
+    sys.exit(0)
+old = "env={}, slug=slug"
+if source.count(old) != 1:
+    sys.exit(f"{path} does not contain {old!r} exactly once; update the codejail empty-environment fix")
+path.write_text(source.replace(old, 'env={"CODEJAIL": "1"}, slug=slug'))
+"""
+
 
 @object_type
 class OpenedxCodejail:
@@ -255,7 +279,7 @@ class OpenedxCodejail:
                 f"{install_sandbox_reqs} && "
                 f"deactivate",
             ]
-        )
+        ).with_exec(["/sandbox/venv/bin/python", "-c", CODEJAIL_EMPTY_ENV_FIX])
 
         # Set permissions and ownership
         container = container.with_exec(
