@@ -40,11 +40,18 @@ SANDBOX_CALLER_ID = 51874
 # only starts applying some time after the pod does, so the sandbox user gets
 # a seccomp filter of its own: socket() fails with EACCES for anything but
 # AF_UNIX, io_uring (which can open sockets without calling socket()) is
-# refused, and a syscall from any other ABI kills the process. The filter
-# carries over to every process jailed code starts, and nothing can lift it.
-# The service runs from this venv too, so the filter only goes on for the
-# sandbox UID. If it can't be installed, the jailed process exits rather than
-# running with the network.
+# refused, and a syscall from any other ABI kills the process.
+#
+# Other sandbox-UID processes run without that filter: codejail's cleanup
+# `find` after each run, and every jailed interpreter until it reaches this
+# file. On nodes with kernel.yama.ptrace_scope 0 (seen on Amazon Linux 2023 EKS nodes), jailed
+# code could ptrace one of them or write its /proc/<pid>/mem and get the
+# network back. So jailed code first enters a Landlock domain (ABI 6, Linux
+# 6.12+): a process in it can't ptrace, read or write the memory of, or signal
+# anything outside it, and can't connect or bind TCP. Both carry over to every
+# process jailed code starts, and nothing can lift them. The service runs from
+# this venv too, so they only go on for the sandbox UID. If either can't be
+# installed, the jailed process exits rather than running unconfined.
 _SANDBOX_SITECUSTOMIZE_TEMPLATE = """\
 import os
 
@@ -52,7 +59,7 @@ for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_variable, "1")
 
 
-def _deny_network() -> None:
+def _confine() -> None:
     import ctypes
     import errno
     import platform
@@ -101,6 +108,13 @@ def _deny_network() -> None:
             ("filter", ctypes.POINTER(SockFilter)),
         ]
 
+    class LandlockRulesetAttr(ctypes.Structure):
+        _fields_ = [
+            ("handled_access_fs", ctypes.c_uint64),
+            ("handled_access_net", ctypes.c_uint64),
+            ("scoped", ctypes.c_uint64),
+        ]
+
     filters = (SockFilter * len(program))(*program)
     fprog = SockFprog(len(program), filters)
     libc = ctypes.CDLL(None, use_errno=True)
@@ -108,6 +122,30 @@ def _deny_network() -> None:
     one, zero = ctypes.c_ulong(1), ctypes.c_ulong(0)
     if libc.prctl(pr_set_no_new_privs, one, zero, zero, zero) != 0:
         raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS")
+
+    # Same numbers on x86_64 and aarch64.
+    create_ruleset_nr, restrict_self_nr = 444, 446
+    create_ruleset_version = 1
+    abi = libc.syscall(create_ruleset_nr, None, ctypes.c_size_t(0),
+                       ctypes.c_uint32(create_ruleset_version))
+    if abi < 6:
+        raise OSError(ctypes.get_errno(), f"Landlock ABI {abi}, need 6")
+    ruleset = LandlockRulesetAttr(
+        handled_access_fs=0,
+        handled_access_net=0b11,  # BIND_TCP, CONNECT_TCP; no rules allow either
+        scoped=0b11,  # abstract unix sockets, signals
+    )
+    ruleset_fd = libc.syscall(create_ruleset_nr, ctypes.byref(ruleset),
+                              ctypes.c_size_t(ctypes.sizeof(ruleset)),
+                              ctypes.c_uint32(0))
+    if ruleset_fd < 0:
+        raise OSError(ctypes.get_errno(), "landlock_create_ruleset")
+    try:
+        if libc.syscall(restrict_self_nr, ruleset_fd, ctypes.c_uint32(0)) != 0:
+            raise OSError(ctypes.get_errno(), "landlock_restrict_self")
+    finally:
+        os.close(ruleset_fd)
+
     fprog_pointer = ctypes.cast(ctypes.pointer(fprog), ctypes.c_void_p)
     if libc.prctl(pr_set_seccomp, ctypes.c_ulong(seccomp_mode_filter),
                   fprog_pointer, zero, zero) != 0:
@@ -116,9 +154,9 @@ def _deny_network() -> None:
 
 if os.getuid() == {sandbox_uid}:
     try:
-        _deny_network()
+        _confine()
     except BaseException as _error:
-        os.write(2, f"sandbox network filter failed: {_error!r}\\n".encode())
+        os.write(2, f"sandbox confinement failed: {_error!r}\\n".encode())
         os._exit(1)
 """
 

@@ -300,3 +300,68 @@ def test_other_uids_keep_the_network(tmp_path: Path) -> None:
 
 def test_image_sitecustomize_targets_the_sandbox_user() -> None:
     assert f"os.getuid() == {SANDBOX_ID}:" in SANDBOX_SITECUSTOMIZE
+
+
+# An unconfined process of the same UID, attachable by any process the way
+# every process is under kernel.yama.ptrace_scope 0.
+ATTACHABLE_TARGET = """\
+import ctypes, sys, time
+ctypes.CDLL(None).prctl(0x59616D61, ctypes.c_ulong(-1 % 2**64), 0, 0, 0)  # PR_SET_PTRACER_ANY
+print("ready", flush=True)
+time.sleep(30)
+"""
+
+HIJACK_PROBE = """\
+import os, sys
+pid = int(sys.argv[1])
+try:
+    open(f"/proc/{pid}/mem", "rb").close()
+    print("mem allowed")
+except PermissionError:
+    print("mem denied")
+try:
+    os.kill(pid, 0)
+    print("signal allowed")
+except PermissionError:
+    print("signal denied")
+"""
+
+
+def _probe_hijack(tmp_path: Path, sandbox_uid: int) -> dict[str, str]:
+    (tmp_path / "sitecustomize.py").write_text(sandbox_sitecustomize(sandbox_uid))
+    target = subprocess.Popen(
+        [sys.executable, "-S", "-c", ATTACHABLE_TARGET],
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert target.stdout is not None
+        assert target.stdout.readline().strip() == "ready"
+        result = subprocess.run(
+            [sys.executable, "-c", HIJACK_PROBE, str(target.pid)],
+            env={"PYTHONPATH": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        target.kill()
+        target.wait()
+    assert result.returncode == 0, result.stderr
+    return dict(line.split() for line in result.stdout.splitlines())
+
+
+@seccomp_platform
+def test_sandbox_uid_cannot_reach_unconfined_processes(tmp_path: Path) -> None:
+    assert _probe_hijack(tmp_path, os.getuid()) == {
+        "mem": "denied",
+        "signal": "denied",
+    }
+
+
+@seccomp_platform
+def test_other_uids_can_reach_their_own_processes(tmp_path: Path) -> None:
+    assert _probe_hijack(tmp_path, os.getuid() + 1) == {
+        "mem": "allowed",
+        "signal": "allowed",
+    }
