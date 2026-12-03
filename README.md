@@ -591,7 +591,7 @@ deployments/mit-ol/
 ├── mfe_slot_config/
 │   ├── legacy/                  # → --slot-config for webpack MFEs
 │   └── frontend/                # → --site-project for OEP-65 Site Projects
-├── codejail_config/             # → --codejail-config (01-sandbox)
+├── codejail_config/             # → --codejail-config (01-sandbox, codejail_settings.py)
 └── notes_config/                # → --notes-config (env_config.py)
 ```
 
@@ -710,6 +710,11 @@ The build patches two upstream files, so the image deliberately differs from ups
 - codejailservice's `code_exec_service.py` treats the `unsafely` request key as optional, because openedx-platform master no longer sends it.
 
 Each patch skips a file that already has the fix and fails the build if the text it replaces has changed. Both can be removed once the image moves off codejailservice and edx-codejail 4.0.0.
+
+codejailservice's own settings turn off every resource limit, so a deployment sets them in `codejail_config/codejail_settings.py` (see `deployments/generic/codejail_config/codejail_settings.py`). The image loads its `DeploymentConfig` class through `FLASK_APP_SETTINGS`. Two build choices keep those limits workable in Kubernetes:
+
+- The sandbox and service users have large fixed UIDs. `NPROC` counts every process and thread a UID owns on the node, and codejail applies it before running sudo, so with a common UID such as 1000 other pods' processes would count against it.
+- The sandbox venv's `sitecustomize.py` sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1, since sudo clears the environment. Otherwise numpy starts a thread per node CPU, and `NPROC` and `CPU` count every thread.
 
 ### Building the edx-notes Service
 

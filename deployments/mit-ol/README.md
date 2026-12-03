@@ -11,7 +11,7 @@ for building Open edX services with lehrer.
 | `build_manifest.yaml` | Declarative edx-platform build cells (repo/branch, python/node, theme, translations, pip packages) — see `plans/06-build-manifest.md` |
 | `mfe_slot_config/legacy/` | Slot configuration JSX files for legacy MFE builds |
 | `mfe_slot_config/frontend/` | Future OEP-65 Site Project (see README inside) |
-| `codejail_config/` | sudoers file for the codejail sandbox |
+| `codejail_config/` | sudoers file and resource limits (`codejail_settings.py`) for the codejail sandbox |
 | `notes_config/` | `env_config.py` settings for edx-notes-api |
 | `provision/` | Bootstrap spec the edxapp-provision Job applies in local dev |
 | `build.md` | Copy-pasteable `dagger call` commands for every service |

@@ -21,6 +21,27 @@ CODEJAIL_SERVICE_SANDBOX_URL = (
     "https://raw.githubusercontent.com/openedx/codejail-service/main/"
     "requirements/sandbox"
 )
+# UIDs and GIDs of the sandbox user and of the service user that calls sudo.
+# RLIMIT_NPROC counts every process and thread a UID owns on the node, and
+# codejail sets it before running sudo, so both users count it: a common UID
+# such as 1000 would count other pods' processes against jailed code.
+# codejail-service's deployment docs recommend large, random values.
+SANDBOX_ID = 1_873_604_219
+SANDBOX_CALLER_ID = 1_873_604_220
+# Imported by every interpreter that runs from the sandbox venv, jailed code
+# included (codejail's `python -E` ignores PYTHON* variables, not
+# sitecustomize). sudo clears the environment, so this is where the thread
+# caps can be set. OpenBLAS otherwise starts one thread per node CPU, and
+# RLIMIT_NPROC and RLIMIT_CPU count every thread.
+SANDBOX_SITECUSTOMIZE = """\
+import os
+
+for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_variable, "1")
+"""
+# Optional file in a deployment's codejail_config: a Python module defining a
+# DeploymentConfig class, which the service loads in place of its own settings.
+CODEJAIL_SETTINGS_FILE = "codejail_settings.py"
 
 
 def source_patch_script(
@@ -217,23 +238,27 @@ class OpenedxCodejail:
 
         # Create sandbox user and group
         container = (
-            container.with_exec(["addgroup", "sandbox"])
+            container.with_exec(["addgroup", "--gid", str(SANDBOX_ID), "sandbox"])
             .with_exec(
                 [
                     "adduser",
                     "--disabled-login",
                     "--disabled-password",
+                    "--uid",
+                    str(SANDBOX_ID),
                     "sandbox",
                     "--ingroup",
                     "sandbox",
                 ]
             )
-            .with_exec(["addgroup", "debian"])
+            .with_exec(["addgroup", "--gid", str(SANDBOX_CALLER_ID), "debian"])
             .with_exec(
                 [
                     "adduser",
                     "--disabled-login",
                     "--disabled-password",
+                    "--uid",
+                    str(SANDBOX_CALLER_ID),
                     "debian",
                     "--ingroup",
                     "debian",
@@ -267,6 +292,16 @@ class OpenedxCodejail:
         # Copy sudoers configuration
         sudoers_file = codejail_config.file("01-sandbox")
         container = container.with_file("/etc/sudoers.d/01-sandbox", sudoers_file)
+
+        # codejailservice's own settings switch every resource limit off.
+        if CODEJAIL_SETTINGS_FILE in await codejail_config.entries():
+            container = container.with_file(
+                "/codejail/codejailservice/deployment_settings.py",
+                codejail_config.file(CODEJAIL_SETTINGS_FILE),
+            ).with_env_variable(
+                "FLASK_APP_SETTINGS",
+                "codejailservice.deployment_settings.DeploymentConfig",
+            )
 
         # Install dependencies. codejailservice has no uv.lock today (plain
         # pip-compile requirements/), but sourcing it through the same
@@ -322,6 +357,11 @@ class OpenedxCodejail:
                     f"{install_sandbox_reqs} && "
                     f"deactivate",
                 ]
+            )
+            .with_new_file(
+                f"/sandbox/venv/lib/python{python_version}/site-packages/"
+                "sitecustomize.py",
+                SANDBOX_SITECUSTOMIZE,
             )
             .with_exec(["/sandbox/venv/bin/python", "-c", CODEJAIL_EMPTY_ENV_FIX])
             .with_exec(
