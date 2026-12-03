@@ -10,7 +10,7 @@ defaults:
   extra_ssh_hosts:
   - github.mit.edu
   extra_npm_packages:
-  - git+https://github.com/verificient/edx-proctoring-proctortrack.git#f0fa9edbd16aa5af5a41ac309d2609e529ea8732
+  - edx-proctoring-proctortrack-v2@2.0.1
 release_python:
   master: '3.12'
   ulmo: '3.11'
@@ -73,7 +73,7 @@ cells:
   overrides:
   # Remove once https://github.com/openedx/edx-submissions/pull/366 merges
   - git+https://github.com/mitodl/edx-submissions.git@fix/xqueue-scale-points-earned#egg=edx-submissions
-  - git+https://github.com/verificient/edx-proctoring-proctortrack.git@31c6c9923a51c903ae83760ecbbac191363aa2a2#egg=edx_proctoring_proctortrack
+  - edx-proctoring-proctortrack-v2==2.0.1
   - lxml==6.2.1
   - xmlsec==1.3.18
   - openai==2.54.0
