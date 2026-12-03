@@ -133,6 +133,9 @@ class OpenedxCodejail:
                     "git",
                     "sudo",
                     "libxslt-dev",
+                    # codejail runs `sudo pkill` to stop jailed code that runs
+                    # past its time limit.
+                    "procps",
                 ]
             )
             .with_exec(["apt", "clean"])
