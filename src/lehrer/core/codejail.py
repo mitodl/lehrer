@@ -135,7 +135,8 @@ class OpenedxCodejail:
             release_name: Open edX release name (e.g., master, sumac, redwood)
             python_version: Python version to use (default: the manifest's
                 release_python for this release, else master=3.12, others=3.11)
-            codejail_config: Directory containing 01-sandbox sudoers file
+            codejail_config: Directory containing the 01-sandbox sudoers file and
+                codejail_settings.py
             build_manifest: Optional ``build_manifest.yaml``, read only for
                 its ``release_python`` map
 
@@ -422,7 +423,8 @@ class OpenedxCodejail:
         Args:
             release_name: Open edX release name (e.g., master, sumac, redwood).
             python_version: Python version (default: as for ``build``).
-            codejail_config: Directory containing the 01-sandbox sudoers file.
+            codejail_config: Directory containing the 01-sandbox sudoers file and
+                codejail_settings.py.
             test_paths: pytest target paths (default: auto-discover from the repo
                 root at ``/codejail``).
             build_manifest: Optional ``build_manifest.yaml`` (see ``build``).
