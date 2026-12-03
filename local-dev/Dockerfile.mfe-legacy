@@ -4,7 +4,7 @@
 # The build context is a temporary directory lehrer-core.star populates:
 # `dagger call mfe build-legacy-configured ... export --path <tmp>/dist`
 # writes the bundle, then nginx-mfe-legacy.conf.template is copied in beside it.
-FROM nginx:1.31-alpine@sha256:72ba65eb42c10344912a84ff42408db7d34f2feb642204570ab8fc5ffd29f1d3
+FROM nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
 
 # The prefix the bundle was built for, without slashes: "authoring" for a
 # bundle built with PUBLIC_PATH=/authoring/.
