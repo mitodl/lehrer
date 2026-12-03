@@ -211,10 +211,11 @@ Each key has a built-in fallback, so a deployment that omits one still renders �
 just not correctly:
 
 - `commonAppConfig.mitolHeader.mitLearnBaseUrl` / `marketingSiteBaseUrl` →
-  fall back to `https://learn.mit.edu` / `lmsBaseUrl`. The mitxonline header sends
-  every link but Sign out (logo, Dashboard, Profile, Settings) to `mitLearnBaseUrl`,
-  so without it they go to production MIT Learn; `marketingSiteBaseUrl` is only
-  read by the xPRO header.
+  The mitxonline header sends every link but Sign out (logo, Dashboard, Profile,
+  Settings) to `mitLearnBaseUrl`, which falls back to `https://learn.mit.edu`, so
+  without it they go to production MIT Learn. `marketingSiteBaseUrl` is only read
+  by the xPRO header's menu items; without it they become root-relative
+  (`/dashboard`, `/profile/`, `/account-settings/`).
 - `commonAppConfig.mitolFooter.footerLogoUrl` / `footerLogoDestination` →
   footer logo falls back to `headerLogoImageUrl` and renders without a link. For
   mitxonline that fallback is drawn `fill="white"` for the dark header, so it is
