@@ -713,7 +713,7 @@ Each patch skips a file that already has the fix and fails the build if the text
 
 codejailservice's own settings turn off every resource limit, so a deployment sets them in `codejail_config/codejail_settings.py` (see `deployments/generic/codejail_config/codejail_settings.py`). The image loads its `DeploymentConfig` class through `FLASK_APP_SETTINGS`. Two build choices keep those limits workable in Kubernetes:
 
-- The sandbox and service users have large fixed UIDs. `NPROC` counts every process and thread a UID owns on the node, and codejail applies it before running sudo, so with a common UID such as 1000 other pods' processes would count against it.
+- The sandbox and service users have fixed UIDs (51873 and 51874). `NPROC` counts every process and thread a UID owns in its user namespace, and codejail applies it before running sudo, so with a common UID such as 1000 the host's processes would count against it. Run the container in its own user namespace (`hostUsers: false` in Kubernetes) so containers on one host don't share the count; the UIDs stay below 65536 to fit in the range Kubernetes maps.
 - The sandbox venv's `sitecustomize.py` sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1, since sudo clears the environment. Otherwise numpy starts a thread per node CPU, and `NPROC` and `CPU` count every thread.
 
 ### Building the edx-notes Service

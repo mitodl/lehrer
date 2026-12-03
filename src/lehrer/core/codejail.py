@@ -22,12 +22,13 @@ CODEJAIL_SERVICE_SANDBOX_URL = (
     "requirements/sandbox"
 )
 # UIDs and GIDs of the sandbox user and of the service user that calls sudo.
-# RLIMIT_NPROC counts every process and thread a UID owns on the node, and
-# codejail sets it before running sudo, so both users count it: a common UID
-# such as 1000 would count other pods' processes against jailed code.
-# codejail-service's deployment docs recommend large, random values.
-SANDBOX_ID = 1_873_604_219
-SANDBOX_CALLER_ID = 1_873_604_220
+# RLIMIT_NPROC counts every process and thread a UID owns in its user
+# namespace, and codejail sets it before running sudo, so both users count it.
+# Without a user namespace per container, a common UID such as 1000 would count
+# the host's or other containers' processes. They stay below 65536 because a
+# Kubernetes pod with hostUsers: false maps only that many IDs.
+SANDBOX_ID = 51873
+SANDBOX_CALLER_ID = 51874
 # Imported by every interpreter that runs from the sandbox venv, jailed code
 # included (codejail's `python -E` ignores PYTHON* variables, not
 # sitecustomize). sudo clears the environment, so this is where the thread
@@ -39,7 +40,7 @@ import os
 for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_variable, "1")
 """
-# Optional file in a deployment's codejail_config: a Python module defining a
+# Required file in a deployment's codejail_config: a Python module defining a
 # DeploymentConfig class, which the service loads in place of its own settings.
 CODEJAIL_SETTINGS_FILE = "codejail_settings.py"
 
@@ -166,7 +167,8 @@ class OpenedxCodejail:
         if codejail_config is None:
             raise ValueError(
                 "codejail_config is required — pass the directory containing the "
-                "01-sandbox sudoers file (see your operator config) "
+                f"01-sandbox sudoers file and {CODEJAIL_SETTINGS_FILE} "
+                "(see your operator config) "
                 "(e.g. --codejail-config /path/to/codejail_config)"
             )
 
@@ -293,15 +295,21 @@ class OpenedxCodejail:
         sudoers_file = codejail_config.file("01-sandbox")
         container = container.with_file("/etc/sudoers.d/01-sandbox", sudoers_file)
 
-        # codejailservice's own settings switch every resource limit off.
-        if CODEJAIL_SETTINGS_FILE in await codejail_config.entries():
-            container = container.with_file(
-                "/codejail/codejailservice/deployment_settings.py",
-                codejail_config.file(CODEJAIL_SETTINGS_FILE),
-            ).with_env_variable(
-                "FLASK_APP_SETTINGS",
-                "codejailservice.deployment_settings.DeploymentConfig",
+        # codejailservice's own settings switch every resource limit off, so a
+        # deployment without its own would run jailed code unlimited.
+        if CODEJAIL_SETTINGS_FILE not in await codejail_config.entries():
+            raise ValueError(
+                f"codejail_config has no {CODEJAIL_SETTINGS_FILE}: it must define "
+                "DeploymentConfig with resource limits for jailed code (see "
+                "docs/creating-a-deployment.md)"
             )
+        container = container.with_file(
+            "/codejail/codejailservice/deployment_settings.py",
+            codejail_config.file(CODEJAIL_SETTINGS_FILE),
+        ).with_env_variable(
+            "FLASK_APP_SETTINGS",
+            "codejailservice.deployment_settings.DeploymentConfig",
+        )
 
         # Install dependencies. codejailservice has no uv.lock today (plain
         # pip-compile requirements/), but sourcing it through the same

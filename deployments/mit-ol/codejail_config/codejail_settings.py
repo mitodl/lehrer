@@ -14,10 +14,13 @@ class DeploymentConfig(ProductionConfig):
     CODE_JAIL = {
         **ProductionConfig.CODE_JAIL,
         "limits": {
-            # Processes and threads per UID on the node. codejail sets it before
-            # sudo, so it caps both the service user (gunicorn and sudo in every
-            # codejail pod on the node) and the sandbox user. 30 already failed
-            # sudo with 8 concurrent runs.
+            # Processes and threads per UID. codejail sets it in the child it
+            # starts for each run, so sudo's fork is checked against everything
+            # the service user owns (gunicorn included) and jailed code against
+            # everything the sandbox user owns. The count is per user namespace:
+            # run the container in its own (hostUsers: false in Kubernetes), or
+            # every container on the host with the same UIDs shares it, and
+            # processes that jailed code leaves behind block them all.
             "NPROC": 150,
             # CPU seconds per process.
             "CPU": 4,
@@ -27,8 +30,9 @@ class DeploymentConfig(ProductionConfig):
             # already an error for the learner.
             "REALTIME": 4,
             # No address-space cap: OpenBLAS reserves address space in
-            # proportion to the node's CPUs, so numpy fails at 1 GiB. The pod's
-            # memory limit bounds memory instead.
+            # proportion to the node's CPUs, so numpy fails at 1 GiB. The
+            # container's memory limit bounds memory instead; reaching it can
+            # restart the whole container, dropping its other runs.
             "VMEM": 0,
             # Bytes a jailed process may write to one file (its temp directory).
             "FSIZE": 10485760,

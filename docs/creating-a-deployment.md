@@ -58,7 +58,7 @@ my-deployment/
 │       └── {deployment_name}/
 ├── codejail_config/
 │   ├── 01-sandbox
-│   └── codejail_settings.py     # optional: resource limits
+│   └── codejail_settings.py     # resource limits for jailed code
 ├── notes_config/
 │   └── env_config.py
 └── provision/                   # local-dev provisioning — see below
@@ -433,7 +433,7 @@ and `--shared-src` on the `build_site` / `watch_site` call.
 |---|---|---|---|
 | `release_name` | `str` | `"master"` | Open edX release name |
 | `python_version` | `str` | `None` | Python version. Auto-detected: `3.12` for `master`, `3.11` for others |
-| `codejail_config` | `Directory` | **required** | Directory with the `01-sandbox` sudoers file. There is no fallback — omitting it raises a `ValueError` naming the flag. An optional `codejail_settings.py` defining `DeploymentConfig` (a subclass of codejailservice's `ProductionConfig`) replaces the service's settings; without it, jailed code runs with no CPU, time, or process limits |
+| `codejail_config` | `Directory` | **required** | Directory with the `01-sandbox` sudoers file and `codejail_settings.py`, which defines `DeploymentConfig` (a subclass of codejailservice's `ProductionConfig`) with the resource limits for jailed code. There is no fallback — omitting the flag or either file fails the build |
 
 ---
 
