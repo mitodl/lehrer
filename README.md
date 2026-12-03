@@ -591,7 +591,7 @@ deployments/mit-ol/
 ├── mfe_slot_config/
 │   ├── legacy/                  # → --slot-config for webpack MFEs
 │   └── frontend/                # → --site-project for OEP-65 Site Projects
-├── codejail_config/             # → --codejail-config (01-sandbox)
+├── codejail_config/             # → --codejail-config (01-sandbox, codejail_settings.py)
 └── notes_config/                # → --notes-config (env_config.py)
 ```
 
@@ -704,12 +704,18 @@ dagger call codejail build --release-name master \
 
 The Python version is `--python-version` if given, then the manifest's `release_python` entry for the release when `--build-manifest` is passed, then 3.12 for master and 3.11 for named releases. The sandbox requirements for master come from [openedx/codejail-service `requirements/sandbox`](https://github.com/openedx/codejail-service/tree/main/requirements/sandbox). Named releases (quince through verawood) use the frozen export at the last openedx-platform commit that carried `requirements/edx-sandbox`.
 
-The build patches two upstream files, so the image deliberately differs from upstream (see `source_patch_script` in `src/lehrer/core/codejail.py`):
+The build patches upstream files in three places, so the image deliberately differs from upstream (see `source_patch_script` in `src/lehrer/core/codejail.py`):
 
 - edx-codejail's `jail_code.py` starts jailed code with `{"CODEJAIL": "1"}` instead of an empty environment, because Debian trixie's sudo segfaults on an empty one. Upstream fix: [openedx/codejail#347](https://github.com/openedx/codejail/pull/347).
+- edx-codejail's `jail_code.py` first kills sandbox processes older than twice the longest `REALTIME`. codejail's time limit kills a run's process group, so processes moved into a new session outlive it and would hold the `NPROC` quota until the container restarts.
 - codejailservice's `code_exec_service.py` treats the `unsafely` request key as optional, because openedx-platform master no longer sends it.
 
-Each patch skips a file that already has the fix and fails the build if the text it replaces has changed. Both can be removed once the image moves off codejailservice and edx-codejail 4.0.0.
+Each patch skips a file that already has the fix and fails the build if the text it replaces has changed. The patches can be removed once the image moves off codejailservice and edx-codejail 4.0.0.
+
+codejailservice's own settings turn off every resource limit, so a deployment sets them in `codejail_config/codejail_settings.py` (see `deployments/generic/codejail_config/codejail_settings.py`). The image loads its `DeploymentConfig` class through `FLASK_APP_SETTINGS`. Two build choices keep those limits workable in Kubernetes:
+
+- The sandbox and service users have fixed UIDs (51873 and 51874). `NPROC` counts every process and thread a UID owns in its user namespace, and codejail applies it before running sudo, so with a common UID such as 1000 the host's processes would count against it. Run the container in its own user namespace (`hostUsers: false` in Kubernetes) so containers on one host don't share the count; the UIDs stay below 65536 to fit in the range Kubernetes maps.
+- The sandbox venv's `sitecustomize.py` sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1, since sudo clears the environment. Otherwise numpy starts a thread per node CPU, and `NPROC` and `CPU` count every thread.
 
 ### Building the edx-notes Service
 

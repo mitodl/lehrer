@@ -21,6 +21,28 @@ CODEJAIL_SERVICE_SANDBOX_URL = (
     "https://raw.githubusercontent.com/openedx/codejail-service/main/"
     "requirements/sandbox"
 )
+# UIDs and GIDs of the sandbox user and of the service user that calls sudo.
+# RLIMIT_NPROC counts every process and thread a UID owns in its user
+# namespace, and codejail sets it before running sudo, so both users count it.
+# Without a user namespace per container, a common UID such as 1000 would count
+# the host's or other containers' processes. They stay below 65536 because a
+# Kubernetes pod with hostUsers: false maps only that many IDs.
+SANDBOX_ID = 51873
+SANDBOX_CALLER_ID = 51874
+# Imported by every interpreter that runs from the sandbox venv, jailed code
+# included (codejail's `python -E` ignores PYTHON* variables, not
+# sitecustomize). sudo clears the environment, so this is where the thread
+# caps can be set. OpenBLAS otherwise starts one thread per node CPU, and
+# RLIMIT_NPROC and RLIMIT_CPU count every thread.
+SANDBOX_SITECUSTOMIZE = """\
+import os
+
+for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_variable, "1")
+"""
+# Required file in a deployment's codejail_config: a Python module defining a
+# DeploymentConfig class, which the service loads in place of its own settings.
+CODEJAIL_SETTINGS_FILE = "codejail_settings.py"
 
 
 def source_patch_script(
@@ -84,6 +106,58 @@ CODEJAIL_SERVICE_UNSAFELY_FIX = source_patch_script(
     name="codejailservice optional unsafely",
 )
 
+# codejail kills a run at REALTIME by its process group, so processes jailed
+# code moves into a new session survive, and while they sleep RLIMIT_CPU never
+# fires. They hold the sandbox user's NPROC quota until the container restarts,
+# and once it is full every jailed run fails. Each run kills them first: every
+# legitimate run ends within its REALTIME, so a sandbox process older than
+# twice the longest REALTIME (overrides included) is left over. With REALTIME
+# off anywhere the age says nothing, so nothing is killed. pkill sees only the
+# container's own processes; the image's sudoers lets the service user run it.
+CODEJAIL_REAP_LEFTOVERS_MARKER = "# lehrer: kill sandbox processes left over"
+CODEJAIL_REAP_LEFTOVERS_FIX = source_patch_script(
+    path_expr='importlib.util.find_spec("codejail.jail_code").origin',
+    old="        # Run the subprocess.\n",
+    new=f"""\
+        {CODEJAIL_REAP_LEFTOVERS_MARKER} by earlier runs.
+        _realtimes = [LIMITS["REALTIME"]] + [
+            _overrides.get("REALTIME", LIMITS["REALTIME"])
+            for _overrides in LIMIT_OVERRIDES.values()
+        ]
+        if user and all(_realtimes):
+            import subprocess
+
+            subprocess.call(
+                ["sudo", "pkill", "-9", "-u", user,
+                 "--older", str(2 * max(_realtimes) + 1)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+        # Run the subprocess.
+""",
+    fixed_marker=CODEJAIL_REAP_LEFTOVERS_MARKER,
+    name="codejail leftover-process reaper",
+)
+
+
+def require_codejail_settings(config_entries: list[str]) -> None:
+    """Fail unless a deployment's codejail_config ships its settings module.
+
+    codejailservice's own settings switch every resource limit off, so a
+    deployment without its own would run jailed code unlimited.
+
+    :param config_entries: File names in the deployment's codejail_config.
+    :raises ValueError: When codejail_settings.py is missing.
+    """
+    if CODEJAIL_SETTINGS_FILE not in config_entries:
+        msg = (
+            f"codejail_config has no {CODEJAIL_SETTINGS_FILE}: it must define "
+            "DeploymentConfig with resource limits for jailed code (see "
+            "docs/creating-a-deployment.md)"
+        )
+        raise ValueError(msg)
+
 
 @object_type
 class OpenedxCodejail:
@@ -113,7 +187,8 @@ class OpenedxCodejail:
             release_name: Open edX release name (e.g., master, sumac, redwood)
             python_version: Python version to use (default: the manifest's
                 release_python for this release, else master=3.12, others=3.11)
-            codejail_config: Directory containing 01-sandbox sudoers file
+            codejail_config: Directory containing the 01-sandbox sudoers file and
+                codejail_settings.py
             build_manifest: Optional ``build_manifest.yaml``, read only for
                 its ``release_python`` map
 
@@ -145,7 +220,8 @@ class OpenedxCodejail:
         if codejail_config is None:
             raise ValueError(
                 "codejail_config is required — pass the directory containing the "
-                "01-sandbox sudoers file (see your operator config) "
+                f"01-sandbox sudoers file and {CODEJAIL_SETTINGS_FILE} "
+                "(see your operator config) "
                 "(e.g. --codejail-config /path/to/codejail_config)"
             )
 
@@ -217,23 +293,27 @@ class OpenedxCodejail:
 
         # Create sandbox user and group
         container = (
-            container.with_exec(["addgroup", "sandbox"])
+            container.with_exec(["addgroup", "--gid", str(SANDBOX_ID), "sandbox"])
             .with_exec(
                 [
                     "adduser",
                     "--disabled-login",
                     "--disabled-password",
+                    "--uid",
+                    str(SANDBOX_ID),
                     "sandbox",
                     "--ingroup",
                     "sandbox",
                 ]
             )
-            .with_exec(["addgroup", "debian"])
+            .with_exec(["addgroup", "--gid", str(SANDBOX_CALLER_ID), "debian"])
             .with_exec(
                 [
                     "adduser",
                     "--disabled-login",
                     "--disabled-password",
+                    "--uid",
+                    str(SANDBOX_CALLER_ID),
                     "debian",
                     "--ingroup",
                     "debian",
@@ -267,6 +347,15 @@ class OpenedxCodejail:
         # Copy sudoers configuration
         sudoers_file = codejail_config.file("01-sandbox")
         container = container.with_file("/etc/sudoers.d/01-sandbox", sudoers_file)
+
+        require_codejail_settings(await codejail_config.entries())
+        container = container.with_file(
+            "/codejail/codejailservice/deployment_settings.py",
+            codejail_config.file(CODEJAIL_SETTINGS_FILE),
+        ).with_env_variable(
+            "FLASK_APP_SETTINGS",
+            "codejailservice.deployment_settings.DeploymentConfig",
+        )
 
         # Install dependencies. codejailservice has no uv.lock today (plain
         # pip-compile requirements/), but sourcing it through the same
@@ -307,7 +396,10 @@ class OpenedxCodejail:
                 f"curl -fsSL -o pyproject.toml {shlex.quote(pyproject_url)} && "
                 f"curl -fsSL -o uv.lock {shlex.quote(lock_url)} && "
                 "pip install --quiet uv && "
-                "uv sync --no-cache --locked --active --no-install-project --inexact && "
+                # --compile-bytecode: codejail runs `python -B`, so without
+                # shipped .pyc files every run recompiles numpy and sympy.
+                "uv sync --no-cache --locked --active --no-install-project --inexact "
+                "--compile-bytecode && "
                 # uv is only a build tool; keep it out of the venv that runs
                 # course code.
                 "pip uninstall --quiet --yes uv"
@@ -323,7 +415,13 @@ class OpenedxCodejail:
                     f"deactivate",
                 ]
             )
+            .with_new_file(
+                f"/sandbox/venv/lib/python{python_version}/site-packages/"
+                "sitecustomize.py",
+                SANDBOX_SITECUSTOMIZE,
+            )
             .with_exec(["/sandbox/venv/bin/python", "-c", CODEJAIL_EMPTY_ENV_FIX])
+            .with_exec(["/sandbox/venv/bin/python", "-c", CODEJAIL_REAP_LEFTOVERS_FIX])
             .with_exec(
                 ["/sandbox/venv/bin/python", "-c", CODEJAIL_SERVICE_UNSAFELY_FIX]
             )
@@ -371,7 +469,8 @@ class OpenedxCodejail:
         Args:
             release_name: Open edX release name (e.g., master, sumac, redwood).
             python_version: Python version (default: as for ``build``).
-            codejail_config: Directory containing the 01-sandbox sudoers file.
+            codejail_config: Directory containing the 01-sandbox sudoers file and
+                codejail_settings.py.
             test_paths: pytest target paths (default: auto-discover from the repo
                 root at ``/codejail``).
             build_manifest: Optional ``build_manifest.yaml`` (see ``build``).

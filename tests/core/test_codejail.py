@@ -4,9 +4,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from lehrer.core.codejail import (
     CODEJAIL_EMPTY_ENV_FIX,
+    CODEJAIL_REAP_LEFTOVERS_FIX,
     CODEJAIL_SERVICE_UNSAFELY_FIX,
+    CODEJAIL_SETTINGS_FILE,
+    require_codejail_settings,
     source_patch_script,
 )
 
@@ -128,3 +133,103 @@ def test_unsafely_fix_makes_the_key_optional(tmp_path: Path) -> None:
     assert callable(code_exec)
     assert code_exec({}) is None
     assert code_exec({"unsafely": False}) is False
+
+
+# The part of edx-codejail 4.0.0's jail_code around the subprocess call, with
+# the module-level names the reaper reads.
+UNREAPED_JAIL_CODE = """\
+LIMITS = {"REALTIME": 4}
+LIMIT_OVERRIDES = {}
+
+
+def jail_code(user):
+    if True:
+        # Run the subprocess.
+        return "ran"
+"""
+
+
+def _reaper_calls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    user: str | None,
+    limits: dict[str, int],
+    overrides: dict[str, dict[str, int]],
+) -> list[list[str]]:
+    jail_code = _fake_codejail(tmp_path, UNREAPED_JAIL_CODE)
+    result = _run(CODEJAIL_REAP_LEFTOVERS_FIX, pythonpath=tmp_path)
+    assert result.returncode == 0, result.stderr
+    namespace: dict[str, object] = {}
+    exec(jail_code.read_text(), namespace)  # noqa: S102
+    namespace["LIMITS"] = limits
+    namespace["LIMIT_OVERRIDES"] = overrides
+    calls: list[list[str]] = []
+
+    def fake_call(cmd: list[str], **_kwargs: object) -> int:
+        calls.append(cmd)
+        return 1
+
+    monkeypatch.setattr(subprocess, "call", fake_call)
+    run = namespace["jail_code"]
+    assert callable(run)
+    assert run(user) == "ran"
+    return calls
+
+
+def test_reaper_kills_sandbox_processes_older_than_twice_realtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _reaper_calls(
+        tmp_path, monkeypatch, user="sandbox", limits={"REALTIME": 4}, overrides={}
+    )
+    assert calls == [["sudo", "pkill", "-9", "-u", "sandbox", "--older", "9"]]
+
+
+def test_reaper_waits_for_the_longest_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _reaper_calls(
+        tmp_path,
+        monkeypatch,
+        user="sandbox",
+        limits={"REALTIME": 4},
+        overrides={"course-v1:A": {"REALTIME": 30}, "course-v1:B": {"CPU": 9}},
+    )
+    assert calls == [["sudo", "pkill", "-9", "-u", "sandbox", "--older", "61"]]
+
+
+@pytest.mark.parametrize(
+    ("user", "limits", "overrides"),
+    [
+        ("sandbox", {"REALTIME": 0}, {}),
+        ("sandbox", {"REALTIME": 4}, {"course-v1:A": {"REALTIME": 0}}),
+        (None, {"REALTIME": 4}, {}),
+    ],
+)
+def test_reaper_does_nothing_without_a_time_limit_or_a_sandbox_user(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    user: str | None,
+    limits: dict[str, int],
+    overrides: dict[str, dict[str, int]],
+) -> None:
+    calls = _reaper_calls(
+        tmp_path, monkeypatch, user=user, limits=limits, overrides=overrides
+    )
+    assert calls == []
+
+
+def test_reaper_rerun_is_a_no_op(tmp_path: Path) -> None:
+    jail_code = _fake_codejail(tmp_path, UNREAPED_JAIL_CODE)
+    assert _run(CODEJAIL_REAP_LEFTOVERS_FIX, pythonpath=tmp_path).returncode == 0
+    patched = jail_code.read_text()
+    result = _run(CODEJAIL_REAP_LEFTOVERS_FIX, pythonpath=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert jail_code.read_text() == patched
+
+
+def test_codejail_config_must_ship_settings() -> None:
+    require_codejail_settings(["01-sandbox", CODEJAIL_SETTINGS_FILE])
+    with pytest.raises(ValueError, match=CODEJAIL_SETTINGS_FILE):
+        require_codejail_settings(["01-sandbox"])
