@@ -716,6 +716,7 @@ codejailservice's own settings turn off every resource limit, so a deployment se
 
 - The sandbox and service users have fixed UIDs (51873 and 51874). `NPROC` counts every process and thread a UID owns in its user namespace, and codejail applies it before running sudo, so with a common UID such as 1000 the host's processes would count against it. Run the container in its own user namespace (`hostUsers: false` in Kubernetes) so containers on one host don't share the count; the UIDs stay below 65536 to fit in the range Kubernetes maps.
 - The sandbox venv's `sitecustomize.py` sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1, since sudo clears the environment. Otherwise numpy starts a thread per node CPU, and `NPROC` and `CPU` count every thread.
+- For the sandbox user only, the same `sitecustomize.py` installs a seccomp filter: `socket()` fails with `EACCES` for anything but `AF_UNIX`, `io_uring_setup` is refused, and a syscall from another ABI kills the process. It carries over to every process jailed code starts, so jailed code has no network even before a Kubernetes NetworkPolicy applies to the pod. A jailed run whose filter can't be installed exits instead of running.
 
 ### Building the edx-notes Service
 

@@ -34,12 +34,106 @@ SANDBOX_CALLER_ID = 51874
 # sitecustomize). sudo clears the environment, so this is where the thread
 # caps can be set. OpenBLAS otherwise starts one thread per node CPU, and
 # RLIMIT_NPROC and RLIMIT_CPU count every thread.
-SANDBOX_SITECUSTOMIZE = """\
+#
+# It also takes the network away from jailed code. Jailed code shares the
+# pod's network namespace with the service, and a Kubernetes NetworkPolicy
+# only starts applying some time after the pod does, so the sandbox user gets
+# a seccomp filter of its own: socket() fails with EACCES for anything but
+# AF_UNIX, io_uring (which can open sockets without calling socket()) is
+# refused, and a syscall from any other ABI kills the process. The filter
+# carries over to every process jailed code starts, and nothing can lift it.
+# The service runs from this venv too, so the filter only goes on for the
+# sandbox UID. If it can't be installed, the jailed process exits rather than
+# running with the network.
+_SANDBOX_SITECUSTOMIZE_TEMPLATE = """\
 import os
 
 for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_variable, "1")
+
+
+def _deny_network() -> None:
+    import ctypes
+    import errno
+    import platform
+    import socket
+
+    # Audit arch, socket, io_uring_setup.
+    arch, socket_nr, io_uring_setup_nr = {
+        "x86_64": (0xC000003E, 41, 425),
+        "aarch64": (0xC00000B7, 198, 425),
+    }[platform.machine()]
+    load = 0x20  # BPF_LD | BPF_W | BPF_ABS
+    jeq = 0x15  # BPF_JMP | BPF_JEQ | BPF_K
+    jge = 0x35  # BPF_JMP | BPF_JGE | BPF_K
+    ret = 0x06  # BPF_RET | BPF_K
+    allow = 0x7FFF0000
+    deny = 0x00050000 | errno.EACCES
+    kill = 0x80000000
+    # Offsets into struct seccomp_data: nr 0, arch 4, low half of args[0] 16.
+    # Jump targets count from the instruction after the jump.
+    program = [
+        (load, 0, 0, 4),
+        (jeq, 0, 9, arch),  # another ABI: kill
+        (load, 0, 0, 0),
+        (jge, 7, 0, 0x40000000),  # x32 syscall: kill
+        (jeq, 4, 0, io_uring_setup_nr),  # deny
+        (jeq, 1, 0, socket_nr),
+        (ret, 0, 0, allow),
+        (load, 0, 0, 16),  # socket()'s domain
+        (jeq, 1, 0, socket.AF_UNIX),  # allow
+        (ret, 0, 0, deny),
+        (ret, 0, 0, allow),
+        (ret, 0, 0, kill),
+    ]
+
+    class SockFilter(ctypes.Structure):
+        _fields_ = [
+            ("code", ctypes.c_uint16),
+            ("jt", ctypes.c_uint8),
+            ("jf", ctypes.c_uint8),
+            ("k", ctypes.c_uint32),
+        ]
+
+    class SockFprog(ctypes.Structure):
+        _fields_ = [
+            ("len", ctypes.c_uint16),
+            ("filter", ctypes.POINTER(SockFilter)),
+        ]
+
+    filters = (SockFilter * len(program))(*program)
+    fprog = SockFprog(len(program), filters)
+    libc = ctypes.CDLL(None, use_errno=True)
+    pr_set_no_new_privs, pr_set_seccomp, seccomp_mode_filter = 38, 22, 2
+    one, zero = ctypes.c_ulong(1), ctypes.c_ulong(0)
+    if libc.prctl(pr_set_no_new_privs, one, zero, zero, zero) != 0:
+        raise OSError(ctypes.get_errno(), "PR_SET_NO_NEW_PRIVS")
+    fprog_pointer = ctypes.cast(ctypes.pointer(fprog), ctypes.c_void_p)
+    if libc.prctl(pr_set_seccomp, ctypes.c_ulong(seccomp_mode_filter),
+                  fprog_pointer, zero, zero) != 0:
+        raise OSError(ctypes.get_errno(), "PR_SET_SECCOMP")
+
+
+if os.getuid() == {sandbox_uid}:
+    try:
+        _deny_network()
+    except BaseException as _error:
+        os.write(2, f"sandbox network filter failed: {_error!r}\\n".encode())
+        os._exit(1)
 """
+
+
+def sandbox_sitecustomize(sandbox_uid: int) -> str:
+    """Render the sandbox venv's sitecustomize.py for a sandbox UID.
+
+    :param sandbox_uid: UID whose processes get the network filter.
+    :returns: Source of sitecustomize.py.
+    :rtype: str
+    """
+    return _SANDBOX_SITECUSTOMIZE_TEMPLATE.replace("{sandbox_uid}", str(sandbox_uid))
+
+
+SANDBOX_SITECUSTOMIZE = sandbox_sitecustomize(SANDBOX_ID)
 # Required file in a deployment's codejail_config: a Python module defining a
 # DeploymentConfig class, which the service loads in place of its own settings.
 CODEJAIL_SETTINGS_FILE = "codejail_settings.py"

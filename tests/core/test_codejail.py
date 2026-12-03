@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +13,10 @@ from lehrer.core.codejail import (
     CODEJAIL_REAP_LEFTOVERS_FIX,
     CODEJAIL_SERVICE_UNSAFELY_FIX,
     CODEJAIL_SETTINGS_FILE,
+    SANDBOX_ID,
+    SANDBOX_SITECUSTOMIZE,
     require_codejail_settings,
+    sandbox_sitecustomize,
     source_patch_script,
 )
 
@@ -233,3 +238,65 @@ def test_codejail_config_must_ship_settings() -> None:
     require_codejail_settings(["01-sandbox", CODEJAIL_SETTINGS_FILE])
     with pytest.raises(ValueError, match=CODEJAIL_SETTINGS_FILE):
         require_codejail_settings(["01-sandbox"])
+
+
+seccomp_platform = pytest.mark.skipif(
+    sys.platform != "linux" or platform.machine() not in {"x86_64", "aarch64"},
+    reason="the sandbox network filter is Linux seccomp for x86_64 and aarch64",
+)
+
+# Run under the rendered sitecustomize. Prints one line per probe.
+NETWORK_PROBE = """\
+import ctypes, errno, socket, subprocess, sys
+
+def probe(name, family):
+    try:
+        socket.socket(family, socket.SOCK_STREAM).close()
+        print(name, "allowed")
+    except PermissionError:
+        print(name, "denied")
+
+probe("inet", socket.AF_INET)
+probe("inet6", socket.AF_INET6)
+probe("unix", socket.AF_UNIX)
+libc = ctypes.CDLL(None, use_errno=True)
+params = ctypes.create_string_buffer(120)
+result = libc.syscall(425, 1, params)
+print("io_uring", "denied" if result == -1 and ctypes.get_errno() == errno.EACCES else "allowed")
+child = subprocess.run(
+    [sys.executable, "-S", "-c",
+     "import socket\\ntry:\\n socket.socket(socket.AF_INET); print('allowed')\\n"
+     "except PermissionError: print('denied')"],
+    capture_output=True, text=True, check=True,
+)
+print("child-inet", child.stdout.strip())
+"""
+
+
+def _probe_network(tmp_path: Path, sandbox_uid: int) -> dict[str, str]:
+    (tmp_path / "sitecustomize.py").write_text(sandbox_sitecustomize(sandbox_uid))
+    result = _run(NETWORK_PROBE, pythonpath=tmp_path)
+    assert result.returncode == 0, result.stderr
+    return dict(line.split() for line in result.stdout.splitlines())
+
+
+@seccomp_platform
+def test_sandbox_uid_gets_no_network(tmp_path: Path) -> None:
+    assert _probe_network(tmp_path, os.getuid()) == {
+        "inet": "denied",
+        "inet6": "denied",
+        "unix": "allowed",
+        "io_uring": "denied",
+        "child-inet": "denied",
+    }
+
+
+@seccomp_platform
+def test_other_uids_keep_the_network(tmp_path: Path) -> None:
+    probes = _probe_network(tmp_path, os.getuid() + 1)
+    assert probes["inet"] == "allowed"
+    assert probes["child-inet"] == "allowed"
+
+
+def test_image_sitecustomize_targets_the_sandbox_user() -> None:
+    assert f"os.getuid() == {SANDBOX_ID}:" in SANDBOX_SITECUSTOMIZE
