@@ -704,6 +704,13 @@ dagger call codejail build --release-name master \
 
 The Python version is `--python-version` if given, then the manifest's `release_python` entry for the release when `--build-manifest` is passed, then 3.12 for master and 3.11 for named releases. The sandbox requirements for master come from [openedx/codejail-service `requirements/sandbox`](https://github.com/openedx/codejail-service/tree/main/requirements/sandbox). Named releases (quince through verawood) use the frozen export at the last openedx-platform commit that carried `requirements/edx-sandbox`.
 
+The build patches two upstream files, so the image deliberately differs from upstream (see `source_patch_script` in `src/lehrer/core/codejail.py`):
+
+- edx-codejail's `jail_code.py` starts jailed code with `{"CODEJAIL": "1"}` instead of an empty environment, because Debian trixie's sudo segfaults on an empty one. Upstream fix: [openedx/codejail#347](https://github.com/openedx/codejail/pull/347).
+- codejailservice's `code_exec_service.py` treats the `unsafely` request key as optional, because openedx-platform master no longer sends it.
+
+Each patch skips a file that already has the fix and fails the build if the text it replaces has changed. Both can be removed once the image moves off codejailservice and edx-codejail 4.0.0.
+
 ### Building the edx-notes Service
 
 The edx-notes-api service provides student annotation functionality:
