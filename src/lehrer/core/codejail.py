@@ -23,6 +23,68 @@ CODEJAIL_SERVICE_SANDBOX_URL = (
 )
 
 
+def source_patch_script(
+    *, path_expr: str, old: str, new: str, fixed_marker: str, name: str
+) -> str:
+    """Return a Python script that replaces ``old`` with ``new`` in one file.
+
+    The script is a no-op when the file already contains ``fixed_marker``
+    (upstream shipped the fix) or ``new`` (the patch already ran), and exits non-zero
+    unless ``old`` occurs exactly once, so a changed upstream file fails the
+    build instead of shipping unpatched.
+
+    :param path_expr: Python expression evaluating to the file's path.
+    :param old: Text to replace.
+    :param new: Replacement text.
+    :param fixed_marker: Text whose presence means no patch is needed.
+    :param name: Name of the fix, used in the failure message.
+    :returns: Source for ``python -c``.
+    :rtype: str
+    """
+    failure = f" does not contain {old!r} exactly once; update the {name} fix"
+    return f"""\
+import importlib.util
+import pathlib
+import sys
+
+path = pathlib.Path({path_expr})
+source = path.read_text()
+if {fixed_marker!r} in source or {new!r} in source:
+    sys.exit(0)
+if source.count({old!r}) != 1:
+    sys.exit(str(path) + {failure!r})
+path.write_text(source.replace({old!r}, {new!r}))
+"""
+
+
+# edx-codejail starts `sudo -u <sandbox user>` with env={}, and Debian trixie's
+# sudo 1.9.16p2-3+deb13u5 segfaults on an empty environment, so every jailed
+# run exits with status -11. glibc strips TMPDIR and LD_* from a setuid
+# program's environment, so the replacement must be a variable glibc keeps;
+# sudo's env_reset then drops it before the jailed code runs. Fixed upstream in
+# https://github.com/openedx/codejail/pull/347 (JAILED_PROCESS_ENV).
+CODEJAIL_EMPTY_ENV_FIX = source_patch_script(
+    path_expr='importlib.util.find_spec("codejail.jail_code").origin',
+    old="env={}, slug=slug",
+    new='env={"CODEJAIL": "1"}, slug=slug',
+    fixed_marker="JAILED_PROCESS_ENV",
+    name="codejail empty-environment",
+)
+
+# codejailservice reads payload["unsafely"] as a required key, but
+# openedx-platform master's remote-exec client stopped sending it when local
+# codejail was removed (xblocks-core 3.0.0), so every request from a master LMS
+# fails with KeyError and a 500. codejailservice is deprecated after Ulmo and
+# won't get this fix upstream.
+CODEJAIL_SERVICE_UNSAFELY_FIX = source_patch_script(
+    path_expr='"/codejail/codejailservice/routes/code_exec_service.py"',
+    old='unsafely = payload["unsafely"]',
+    new='unsafely = payload.get("unsafely")',
+    fixed_marker='payload.get("unsafely")',
+    name="codejailservice optional unsafely",
+)
+
+
 @object_type
 class OpenedxCodejail:
     """Build the codejail sandboxed execution service for Open edX.
@@ -247,14 +309,20 @@ class OpenedxCodejail:
                 "pip uninstall --quiet --yes uv"
             )
 
-        container = container.with_exec(
-            [
-                "bash",
-                "-c",
-                f"source /sandbox/venv/bin/activate && "
-                f"{install_sandbox_reqs} && "
-                f"deactivate",
-            ]
+        container = (
+            container.with_exec(
+                [
+                    "bash",
+                    "-c",
+                    f"source /sandbox/venv/bin/activate && "
+                    f"{install_sandbox_reqs} && "
+                    f"deactivate",
+                ]
+            )
+            .with_exec(["/sandbox/venv/bin/python", "-c", CODEJAIL_EMPTY_ENV_FIX])
+            .with_exec(
+                ["/sandbox/venv/bin/python", "-c", CODEJAIL_SERVICE_UNSAFELY_FIX]
+            )
         )
 
         # Set permissions and ownership
