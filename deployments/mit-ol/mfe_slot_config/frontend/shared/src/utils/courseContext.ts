@@ -18,7 +18,7 @@ const safeDecodeURIComponent = (value: string): string => {
  * Returns true when the current URL contains a UAI/MIT Learn course key.
  * These courses belong to the learn.mit.edu product.
  */
-export function isLearnCourse(): boolean {
+function isLearnCourse(): boolean {
 	const href = (
 		(typeof window !== "undefined" ? window.location?.href : undefined) ??
 		(typeof document !== "undefined" ? document.URL : "") ??
