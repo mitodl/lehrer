@@ -136,6 +136,19 @@ def test_denies_new_namespaces(tmp_path: Path) -> None:
     assert f"PermissionError: [Errno {errno.EPERM}]" in stderr
 
 
+@needs_landlock
+def test_traceback_starts_at_the_jailed_code(tmp_path: Path) -> None:
+    returncode, _, stderr = _jail(tmp_path, "x = 1\n1 / 0\n")
+    assert returncode == 1
+    assert stderr == (
+        "Traceback (most recent call last):\n"
+        f'  File "{tmp_path}/codejail-home/jailed_code", line 2, in <module>\n'
+        "    1 / 0\n"
+        "    ~~^~~\n"
+        "ZeroDivisionError: division by zero\n"
+    )
+
+
 def test_refuses_to_run_without_tmpdir(tmp_path: Path) -> None:
     returncode, stdout, stderr = _jail(tmp_path, "print('ran')", tmpdir=None)
     assert returncode != 0

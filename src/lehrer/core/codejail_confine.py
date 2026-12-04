@@ -16,7 +16,10 @@ What jailed code keeps:
 * Read and write access to ``$TMPDIR`` (codejail's ``tmp`` in the run's
   directory), ``/dev/null`` and read access to ``/dev/urandom``.
 * fork and threads, bounded by codejail's ``NPROC`` limit.
-* Unix sockets, bound inside ``$TMPDIR`` only.
+* Unix sockets, which codejail-service's ``api_tests`` expect, bound inside
+  ``$TMPDIR`` only. Landlock (through ABI 7) doesn't check ``connect()`` to a
+  pathname socket, so jailed code can still connect to any Unix socket the
+  sandbox user may write to; the container shouldn't expose one.
 
 What it loses:
 
@@ -26,7 +29,9 @@ What it loses:
 * TCP bind and connect (Landlock ABI 4+) and creating any socket but a Unix
   one (seccomp).
 * Signals to, and abstract Unix sockets of, processes outside its own
-  Landlock domain (ABI 6+), so concurrent runs can't reach each other.
+  Landlock domain, so concurrent runs can't reach each other. This needs
+  ABI 6 (Linux 6.12); on ABI 4 and 5 a run can signal another run of the same
+  sandbox user.
 * ptrace and cross-process memory access, new namespaces, io_uring (which
   creates sockets without the socket syscall), bpf, perf events,
   userfaultfd and the kernel keyring, through seccomp.
@@ -454,9 +459,24 @@ def main() -> None:
         confine(cwd, tmpdir)
     except (ConfinementError, OSError) as exc:
         sys.exit(f"codejail-confine: refusing to run unconfined: {exc}")
+    script = os.path.abspath(script)
     sys.argv = [script, *script_args]
-    sys.path.insert(0, os.path.dirname(os.path.abspath(script)))
-    runpy.run_path(script, run_name="__main__")
+    sys.path.insert(0, os.path.dirname(script))
+    try:
+        runpy.run_path(script, run_name="__main__")
+    except SystemExit:
+        raise
+    except BaseException as exc:  # noqa: BLE001
+        # Print the traceback `python jailed_code` would, starting at the
+        # script's own frame rather than this wrapper's and runpy's, since
+        # codejail hands stderr back to the caller.
+        tb = exc.__traceback__
+        while tb is not None and tb.tb_frame.f_code.co_filename != script:
+            tb = tb.tb_next
+        # The hook prints exc.__traceback__, whatever tb it is given.
+        exc = exc.with_traceback(tb or exc.__traceback__)
+        sys.excepthook(type(exc), exc, exc.__traceback__)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

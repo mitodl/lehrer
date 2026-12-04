@@ -14,7 +14,8 @@ class DeploymentConfig(ProductionConfig):
     CODE_JAIL = {
         **ProductionConfig.CODE_JAIL,
         # Runs the sandbox interpreter under Landlock and seccomp, which the
-        # image installs; the 01-sandbox sudoers file allows nothing else.
+        # image installs; the 01-sandbox sudoers file lets the service user
+        # run no other interpreter as the sandbox user.
         "python_bin": "/sandbox/venv/bin/codejail-confine",
         "limits": {
             # Processes and threads per UID. codejail sets it in the child it

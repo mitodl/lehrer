@@ -720,10 +720,10 @@ codejailservice's own settings turn off every resource limit, so a deployment se
 codejail's documented setup confines jailed code with an AppArmor profile, which needs AppArmor on the host. The image instead installs `/sandbox/venv/bin/codejail-confine` (`src/lehrer/core/codejail_confine.py`), and a deployment points `python_bin` at it and lets its sudoers run nothing else as the sandbox user. It confines its own process with Landlock and seccomp, then runs `jailed_code` in it, so jailed code:
 
 - reads only the sandbox venv, the interpreter's `sys.path`, the shared library directories and its run's directory, and writes only to the run's `tmp`;
-- can't exec anything (`sys.executable` included), create a non-Unix socket, connect or bind TCP, signal processes outside its run, ptrace, or create namespaces;
-- can still fork and start threads, within `NPROC`.
+- can't exec anything (`sys.executable` included), create a non-Unix socket, connect or bind TCP, ptrace, or create namespaces, and on Landlock ABI 6+ (Linux 6.12) can't signal processes outside its run;
+- can still fork and start threads, within `NPROC`, and use Unix sockets (Landlock doesn't check `connect()` to a pathname socket, so the container shouldn't expose one).
 
-It gives the errors codejail-service's startup checks and `api_tests` expect (`PermissionError: [Errno 13]` for `os.listdir('/')`, `subprocess` and `socket()`). The node's kernel needs Landlock ABI 4 (Linux 6.7) or newer; on an older kernel, or one without Landlock, every jailed run fails rather than running unconfined.
+It gives the errors codejail-service's startup checks and `api_tests` expect (`PermissionError: [Errno 13]` for `os.listdir('/')`, `subprocess` and `socket()`). The node's kernel needs Landlock ABI 4 (Linux 6.7) or newer; on an older kernel, or one without Landlock, every jailed run fails rather than running unconfined. The `01-sandbox` sudoers file keeps the service user from bypassing the wrapper: it allows no `SETENV` (only `TMPDIR` passes, so `LD_PRELOAD` can't run before the wrapper confines itself) and only the exact `find` command codejail uses to clean a run's `tmp`.
 
 ### Building the edx-notes Service
 
