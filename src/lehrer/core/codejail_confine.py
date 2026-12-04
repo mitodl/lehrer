@@ -34,7 +34,10 @@ What it loses:
   sandbox user.
 * ptrace and cross-process memory access, new namespaces, io_uring (which
   creates sockets without the socket syscall), bpf, perf events,
-  userfaultfd and the kernel keyring, through seccomp.
+  userfaultfd, the kernel keyring and System V IPC, through seccomp. System V
+  IPC ids are shared by every process of the sandbox user in the container's
+  IPC namespace, and its objects outlive the run that made them. POSIX
+  message queues are already out of reach through Landlock.
 
 Denials return EACCES where codejail-service's checks look for
 ``PermissionError: [Errno 13]`` and EPERM elsewhere. The script needs only the
@@ -161,6 +164,18 @@ ARCHES = {
             "add_key": 248,
             "request_key": 249,
             "keyctl": 250,
+            "shmget": 29,
+            "shmat": 30,
+            "shmctl": 31,
+            "shmdt": 67,
+            "semget": 64,
+            "semop": 65,
+            "semctl": 66,
+            "semtimedop": 220,
+            "msgget": 68,
+            "msgsnd": 69,
+            "msgrcv": 70,
+            "msgctl": 71,
         },
     ),
     "aarch64": SyscallTable(
@@ -186,6 +201,18 @@ ARCHES = {
             "add_key": 217,
             "request_key": 218,
             "keyctl": 219,
+            "shmget": 194,
+            "shmat": 196,
+            "shmctl": 195,
+            "shmdt": 197,
+            "semget": 190,
+            "semop": 193,
+            "semctl": 191,
+            "semtimedop": 192,
+            "msgget": 186,
+            "msgsnd": 189,
+            "msgrcv": 188,
+            "msgctl": 187,
         },
     ),
 }

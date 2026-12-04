@@ -90,6 +90,8 @@ def test_runs_code_and_keeps_the_runs_own_directory(tmp_path: Path) -> None:
         "import os, threading\n"
         "open('tmp/out', 'w').write('x')\n"
         "os.remove('tmp/out')\n"
+        # open() truncates only regular files, so this needs no truncate right.
+        "open('/dev/null', 'w').write('x')\n"
         "pid = os.fork()\n"
         "if pid == 0:\n"
         "    os._exit(0)\n"
@@ -134,6 +136,21 @@ def test_denies_new_namespaces(tmp_path: Path) -> None:
     returncode, _, stderr = _jail(tmp_path, "import os; os.unshare(os.CLONE_NEWUSER)")
     assert returncode != 0
     assert f"PermissionError: [Errno {errno.EPERM}]" in stderr
+
+
+@needs_landlock
+@pytest.mark.parametrize(
+    "call", ["shmget(0, 4096, 0o1600)", "semget(0, 1, 0o1600)", "msgget(0, 0o1600)"]
+)
+def test_denies_system_v_ipc(tmp_path: Path, call: str) -> None:
+    code = (
+        "import ctypes\n"
+        "libc = ctypes.CDLL(None, use_errno=True)\n"
+        f"print(libc.{call}, ctypes.get_errno())\n"
+    )
+    returncode, stdout, stderr = _jail(tmp_path, code)
+    assert returncode == 0, stderr
+    assert stdout.split() == ["-1", str(errno.EPERM)]
 
 
 @needs_landlock
