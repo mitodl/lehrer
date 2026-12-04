@@ -1,3 +1,5 @@
-debian ALL=(sandbox) SETENV:NOPASSWD:/sandbox/venv/bin/python, /usr/bin/python3, /usr/bin/python3.8, /usr/bin/python3.11
+# Jailed code runs only through codejail-confine (Landlock and seccomp), so the
+# service user can't start an unconfined interpreter as the sandbox user.
+debian ALL=(sandbox) SETENV:NOPASSWD:/sandbox/venv/bin/codejail-confine
 debian ALL=(sandbox) SETENV:NOPASSWD:/usr/bin/find
 debian ALL=(ALL) NOPASSWD:/usr/bin/pkill
