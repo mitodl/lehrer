@@ -25,7 +25,11 @@
 #     # of that name, or the deployment's only one (see _active_site).
 #     "deploy_name":     "generic",
 #     "settings_ns":     "production",
-#     "notes_repo":      "https://github.com/openedx/edx-notes-api",
+#     # Absolute paths to local checkouts to build from, or "" to clone the
+#     # build manifest's platform branch and the upstream authoring MFE.
+#     "platform_source": "",   # an edx-platform checkout
+#     "authoring_source": "",  # a frontend-app-authoring checkout
+#     "notes_repo":     "https://github.com/openedx/edx-notes-api",
 #     "helm_override_dir": "",   # path to dir with override Helm values, or ""
 #     "local_dev_dir":   "/abs/path/to/lehrer/local-dev",
 #     "apply_platform_configmaps": True,  # False when caller applies its own
@@ -57,6 +61,10 @@ MARIADB_OPERATOR_CHART_VERSION = "26.10.2"
 MONGODB_OPERATOR_CHART_VERSION = "0.13.0"
 # renovate: datasource=helm registryUrl=https://valkey.io/valkey-helm/ depName=valkey
 VALKEY_CHART_VERSION = "1.0.0"
+
+# The package.json name of frontend-app-authoring, which --authoring-source has
+# to point at.
+AUTHORING_PACKAGE = "@edx/frontend-app-authoring"
 
 def _dev_hosts(frontend_dir):
     """Return the deployment's local-dev hostname declarations.
@@ -297,6 +305,8 @@ def setup(cfg):
     release_name = take("release_name")
     deploy_name = take("deploy_name")
     settings_ns = take("settings_ns")
+    platform_source = take("platform_source")
+    authoring_source = take("authoring_source")
     notes_repo = take("notes_repo")
     helm_override_dir = take("helm_override_dir")
     local_dev = take("local_dev_dir")
@@ -334,6 +344,46 @@ def setup(cfg):
         dep_cfg = deploy_config.rstrip("/")
     else:
         dep_cfg = (local_dev + "/" + deploy_config).rstrip("/")
+
+    # A local edx-platform checkout to build from instead of the cell's
+    # platform_repo/platform_branch. Relative paths resolve like
+    # deploy_config's.
+    if platform_source and not platform_source.startswith("/"):
+        platform_source = local_dev + "/" + platform_source
+    platform_source = platform_source.rstrip("/")
+    if platform_source and not os.path.exists(platform_source + "/manage.py"):
+        fail(
+            "--platform-source " + platform_source + " has no manage.py. " +
+            "Point it at the root of an edx-platform checkout."
+        )
+
+    # Likewise a local frontend-app-authoring checkout for the legacy authoring
+    # MFE, instead of the upstream branch for the release.
+    if authoring_source and not authoring_source.startswith("/"):
+        authoring_source = local_dev + "/" + authoring_source
+    authoring_source = authoring_source.rstrip("/")
+    if authoring_source and ingress != "traefik":
+        fail(
+            "--authoring-source only applies to the standalone (Traefik) stack; " +
+            "a caller with its own ingress builds its own authoring MFE."
+        )
+    if authoring_source:
+        authoring_package = authoring_source + "/package.json"
+        if not os.path.exists(authoring_package) or decode_json(
+            read_file(authoring_package)
+        ).get("name") != AUTHORING_PACKAGE:
+            fail(
+                "--authoring-source " + authoring_source + " has no package.json " +
+                "named " + AUTHORING_PACKAGE + ". Point it at the root of a " +
+                "frontend-app-authoring checkout."
+            )
+
+    # Both paths go into the custom_build shell commands, single-quoted so a
+    # path with a space stays one argument. A single quote can't be quoted
+    # that way, so it is refused here instead of breaking the command.
+    for flag, path in [("--platform-source", platform_source), ("--authoring-source", authoring_source)]:
+        if "'" in path:
+            fail(flag + " " + path + " contains a single quote; use a path without one.")
 
     # Images are built and referenced (here and in the static manifests) by bare
     # name, e.g. "openedx-platform", and Tilt prepends the registry. A registry
@@ -490,12 +540,32 @@ def setup(cfg):
     if manage_infra:
         infra_deps.append("redis")
 
-    # Typesense (forum search, and edx-search's engine) and Meilisearch (notes
-    # and Studio content search) are not gated on manage_infra: a cluster this
+    # Typesense (forum search, edx-search's engine, and Studio content search
+    # on openedx-search) and Meilisearch (notes, and Studio content search
+    # either way) are not gated on manage_infra: a cluster this
     # stack composes into runs neither, so lehrer runs both in its own
     # namespace either way. Their keys come from openedx-secrets.
     k8s_yaml(local_dev + "/manifests/search/typesense.yaml")
-    k8s_resource("typesense", resource_deps=secret_deps, labels=["infra"])
+    # Studio search on openedx-search has the browser query Typesense directly
+    # when it is the selected backend (TYPESENSE_PUBLIC_URL in cms-config),
+    # the same way as Meilisearch below.
+    k8s_resource(
+        "typesense",
+        port_forwards=["8108:8108"] if ingress == "traefik" else [],
+        resource_deps=secret_deps,
+        labels=["infra"],
+    )
+    # The search-only key Studio signs the browser's Typesense keys with. It
+    # stays out of infra_deps: only a Studio pointed at Typesense needs it,
+    # and a cluster set up before TYPESENSE_SEARCH_API_KEY existed has no
+    # value for it until `lehrer dev setup` runs again, which would otherwise
+    # hold every platform resource on a Job that cannot start.
+    k8s_yaml(local_dev + "/manifests/search/typesense-search-key-job.yaml")
+    k8s_resource(
+        "typesense-search-key",
+        resource_deps=["typesense"],
+        labels=["infra"],
+    )
     k8s_yaml(local_dev + "/manifests/search/meilisearch.yaml")
     # The browser queries Meilisearch directly (MEILISEARCH_PUBLIC_URL in
     # cms-config). Behind Traefik that is this port-forward; a caller with its
@@ -514,7 +584,9 @@ def setup(cfg):
         resource_deps=["meilisearch"],
         labels=["infra"],
     )
-    infra_deps += ["typesense", "meilisearch", "meilisearch-key"]
+    infra_deps += [
+        "typesense", "meilisearch", "meilisearch-key",
+    ]
 
     # ------------------------------------------------------------------ #
     # Namespace
@@ -578,6 +650,31 @@ def setup(cfg):
         run("kill -HUP 1"),
     ]
 
+    # With --platform-source, only the checkout's dependency manifests are
+    # deps, so moving a pin (uv.lock, package-lock.json) rebuilds the image.
+    # The rest of the tree is not watched: the checkout is the root of the
+    # build's dependency chain, so any edit to it re-runs the dependency
+    # install, asset compilation and export, the same ~30 minute build a
+    # build_manifest.yaml bump costs. `tilt trigger` forces that build when
+    # an edit should reach the image.
+    platform_source_flag = ""
+    platform_source_deps = []
+    if platform_source:
+        platform_source_flag = " --source '" + platform_source + "'"
+        platform_source_deps = [
+            platform_source + "/" + manifest
+            for manifest in [
+                "pyproject.toml",
+                "uv.lock",
+                "setup.py",
+                "requirements/edx/base.txt",
+                "requirements/edx/assets.txt",
+                "package.json",
+                "package-lock.json",
+            ]
+            if os.path.exists(platform_source + "/" + manifest)
+        ]
+
     custom_build(
         ref=platform_image,
         command=(
@@ -594,6 +691,7 @@ def setup(cfg):
             " --settings-namespace " + settings_ns +
             " --build-manifest " + dep_cfg + "/build_manifest.yaml" +
             " --custom-settings " + dep_cfg + "/settings" +
+            platform_source_flag +
             " export --path $tmp && " +
             "loaded=$(docker load -i $tmp | awk '{print $NF}') && " +
             "docker tag $loaded $EXPECTED_REF && " +
@@ -604,7 +702,7 @@ def setup(cfg):
             dep_cfg + "/settings",
             lehrer_base,
             lehrer_bootstrap,
-        ],
+        ] + platform_source_deps,
         skips_local_docker=True,
         live_update=platform_live_update,
         dir=lehrer_root,
@@ -1120,6 +1218,24 @@ def setup(cfg):
         ]
         authoring_branch = "master" if release_name == "master" else "release/" + release_name
         authoring_ctx = "/tmp/lehrer-mfe-dist/authoring"
+        # With --authoring-source only its package manifests are deps, so a
+        # dependency change rebuilds the image. Other edits do not: the
+        # checkout is mounted before `npm install`, so any change to it re-runs
+        # the install and the production webpack build, and saves made while
+        # editing would queue one build after another. `tilt trigger
+        # mfe-authoring` builds when an edit should reach the bundle.
+        if authoring_source:
+            authoring_source_flag = " --mfe-source '" + authoring_source + "'"
+            authoring_source_deps = [
+                authoring_source + "/package.json",
+                authoring_source + "/package-lock.json",
+            ]
+        else:
+            authoring_source_flag = (
+                " --mfe-repo https://github.com/openedx/frontend-app-authoring" +
+                " --mfe-branch " + authoring_branch
+            )
+            authoring_source_deps = []
 
         custom_build(
             ref="openedx-mfe-authoring",
@@ -1129,8 +1245,7 @@ def setup(cfg):
                 "mkdir -p " + authoring_ctx + " && " +
                 "dagger --progress=plain call mfe build-legacy-configured" +
                 " --mfe-name authoring" +
-                " --mfe-repo https://github.com/openedx/frontend-app-authoring" +
-                " --mfe-branch " + authoring_branch +
+                authoring_source_flag +
                 " --release-name " + release_name +
                 " --deployment-name " + legacy_deployment +
                 " --slot-config " + legacy_slot_config +
@@ -1146,15 +1261,17 @@ def setup(cfg):
                 " -f " + local_dev + "/Dockerfile.mfe-legacy " + authoring_ctx + " && " +
                 push_and_prune
             ),
-            # The upstream source is cloned inside dagger, so there is nothing
-            # local to watch for it. Dagger caches that clone by its arguments,
-            # so a trigger rebuilds from the cached checkout; new upstream
-            # commits arrive once the engine's cache drops it.
+            # Without --authoring-source the upstream source is cloned inside
+            # dagger, so nothing of it is watched here; with it, only the
+            # checkout's package manifests are (see authoring_source_deps).
+            # Dagger caches that clone by its arguments, so a trigger rebuilds
+            # from the cached checkout; new upstream commits arrive once the
+            # engine's cache drops it.
             deps=[
                 legacy_slot_config,
                 local_dev + "/Dockerfile.mfe-legacy",
                 local_dev + "/nginx-mfe-legacy.conf.template",
-            ],
+            ] + authoring_source_deps,
             skips_local_docker=True,
             dir=lehrer_root,
         )

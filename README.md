@@ -172,8 +172,10 @@ completes.
 
 Search runs on Typesense (forum search, and edx-search's engine) and
 Meilisearch (Studio content search for Libraries V2, and notes) in the
-`openedx` namespace, keyed by `TYPESENSE_API_KEY`, `MEILISEARCH_MASTER_KEY` and
-`MEILISEARCH_API_KEY`. A cluster set up before those keys existed has a Secret
+`openedx` namespace, keyed by `TYPESENSE_API_KEY`, `TYPESENSE_SEARCH_API_KEY`,
+`MEILISEARCH_MASTER_KEY` and `MEILISEARCH_API_KEY`. Studio content search on a
+platform that has moved to openedx-search can use either engine (see below). A
+cluster set up before those keys existed has a Secret
 without them, and the search pods stay in `CreateContainerConfigError` until
 `lehrer dev setup` is re-run to rewrite the Secret. Tilt also leaves the
 OpenSearch Helm release such a cluster used to run in place; remove it with
@@ -203,6 +205,28 @@ The browser queries Meilisearch directly, at `MEILISEARCH_PUBLIC_URL`
 (`http://localhost:7700`, port-forwarded by Tilt). The Libraries V2 pages
 themselves are in the course-authoring MFE at
 `http://localhost:8010/authoring`.
+
+A platform whose Studio search runs on
+[openedx-search](https://github.com/openedx/openedx-search) reads
+`OPENEDX_SEARCH_BACKENDS` instead of `MEILISEARCH_*`. Studio's settings declare
+two backends from the same connection settings: `typesense`
+(`TYPESENSE_URLS`, `TYPESENSE_API_KEY`, `TYPESENSE_SEARCH_API_KEY`,
+`TYPESENSE_PUBLIC_URL`) and `meilisearch` (`MEILISEARCH_URL`,
+`MEILISEARCH_API_KEY`, `MEILISEARCH_PUBLIC_URL`).
+`OPENEDX_SEARCH_DEFAULT_BACKEND` in `configmap-cms.yaml` picks one,
+`meilisearch` by default: upstream frontend-app-authoring queries the engine
+with a Meilisearch client only, so the browser's Studio search fails on
+Typesense unless the authoring MFE is built from a branch that has a Typesense
+client (`--authoring-source`, see
+[Building from local checkouts](#building-from-local-checkouts)). Typesense is
+configured either way. The
+`typesense-search-key` Job creates the search-only key Studio signs the
+browser's Typesense keys with, and Tilt port-forwards Typesense on
+`http://localhost:8108`. To switch engines, change
+`OPENEDX_SEARCH_DEFAULT_BACKEND` (Tilt rolls the CMS pods), trigger
+`edxapp-migrate` to create the indexes on the new engine, and run
+`reindex_studio` as above. A platform that still reads `MEILISEARCH_*` ignores
+all of this.
 
 > **Existing clusters:** the MariaDB CR used to carry its own root-password
 > Secret, and `spec.rootPasswordSecretKeyRef` is immutable. A cluster created
@@ -367,6 +391,59 @@ TMPDIR=/var/tmp lehrer dev start
 started them. A finished Job's pod cannot be live-updated, and Tilt answers that
 by rebuilding the image for that resource, which would turn every settings edit
 back into a full build.
+
+#### Building from local checkouts
+
+The platform image is normally built from the `platform_repo` and
+`platform_branch` of the selected `build_manifest.yaml` cell. To run a branch
+you have checked out instead, point `--platform-source` at it:
+
+```bash
+lehrer dev start --platform-source ~/code/edx-platform
+```
+
+The cell still supplies everything else (the deployment's package lists and
+overrides, Python and Node versions, translations, theme), so pick the cell
+whose release the checkout is closest to. A git worktree works: the build
+leaves out the checkout's `.git`, which it never reads, along with `.venv`,
+`node_modules`, `*.egg-info` and bytecode (`PLATFORM_SOURCE_IGNORE` in
+`src/lehrer/core/platform.py`).
+
+Tilt watches only the checkout's dependency manifests (`pyproject.toml`,
+`uv.lock`, `setup.py`, `requirements/edx/{base,assets}.txt`, `package.json`,
+`package-lock.json`), so moving a pin rebuilds the image. Other edits do not:
+the checkout is the first input of the build, so any change to it re-runs the
+dependency install and asset compilation, a full build. Force one when an edit
+should reach the pods:
+
+```bash
+tilt trigger cms
+```
+
+The legacy authoring MFE (`/authoring` on Studio's port) is built from
+upstream frontend-app-authoring's branch for the release. `--authoring-source`
+builds it from a checkout instead, e.g. one carrying a change Studio's search
+UI needs:
+
+```bash
+lehrer dev start --authoring-source ~/code/frontend-app-authoring
+```
+
+The Tiltfile refuses to load with a directory whose `package.json` is not
+named `@edx/frontend-app-authoring`. The build leaves out the checkout's `.git`,
+`node_modules`, `dist` and `coverage` (`MFE_SOURCE_IGNORE` in
+`src/lehrer/core/mfe.py`), and runs `npm install` and the production webpack
+build itself. Tilt watches only `package.json` and `package-lock.json`: any
+other edit would re-run both, so saves made while editing would queue one
+build after another. For quick iteration run the MFE's own dev server; to
+put an edit into the cluster's bundle:
+
+```bash
+tilt trigger mfe-authoring
+```
+
+Pass both flags to run a platform branch with the authoring branch that goes
+with it.
 
 #### Database collation
 

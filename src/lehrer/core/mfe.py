@@ -7,9 +7,10 @@ frontend-base stubs.
 import posixpath
 import tempfile
 from pathlib import Path
+from typing import Annotated
 
 import dagger
-from dagger import dag, function, object_type
+from dagger import Ignore, dag, function, object_type
 from pydantic import ValidationError
 
 from lehrer.core.feature_manifest import LegacyBuildInputs, load_tree
@@ -95,6 +96,12 @@ def _assert_servable_bundle(dist_path: str) -> list[str]:
     ]
 
 
+# Paths in a local MFE checkout that ``mfe_source`` leaves out. The build runs
+# `npm install` and `npm run build` itself, and never reads the checkout's git
+# metadata, which in a git worktree is a file naming a host path.
+MFE_SOURCE_IGNORE = [".git", "node_modules", "dist", "coverage"]
+
+
 @object_type
 class OpenedxMfe:
     """Build Open edX Micro Frontends (MFEs).
@@ -120,7 +127,9 @@ class OpenedxMfe:
         node_version: str = "20",
         deployment_name: str = "default",
         slot_config: dagger.Directory | None = None,
-        mfe_source: dagger.Directory | None = None,
+        mfe_source: Annotated[
+            dagger.Directory | None, Ignore(MFE_SOURCE_IGNORE)
+        ] = None,
         extra_slot_files: list[str] | None = None,
         styles_file: str | None = None,
         extra_npm_bundles: list[str] | None = None,
@@ -340,7 +349,9 @@ class OpenedxMfe:
         mfe_name: str,
         slot_config: dagger.Directory,
         mfe_repo: str = "",
-        mfe_source: dagger.Directory | None = None,
+        mfe_source: Annotated[
+            dagger.Directory | None, Ignore(MFE_SOURCE_IGNORE)
+        ] = None,
         deployment_name: str = "default",
         release_name: str = "",
         config_file: str = "build_config.yaml",

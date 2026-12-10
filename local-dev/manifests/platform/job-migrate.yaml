@@ -26,7 +26,7 @@ spec:
       restartPolicy: Never
       # Each service migrates in its own container, under the environment its
       # Deployment runs with: the CMS migrate's post_migrate hook creates
-      # Studio's Meilisearch indexes from Studio's settings, so it has to see
+      # Studio's search indexes from Studio's settings, so it has to see
       # cms-config and cms-config-overrides, not the LMS's. The LMS goes first,
       # as an init container, matching the spec, which lists the default
       # database's LMS migrations ahead of the CMS's.
