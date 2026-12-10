@@ -503,12 +503,28 @@ def setup(cfg):
     if manage_infra:
         infra_deps.append("redis")
 
-    # Typesense (forum search, and edx-search's engine) and Meilisearch (notes
-    # and Studio content search) are not gated on manage_infra: a cluster this
+    # Typesense (forum search, edx-search's engine, and Studio content search
+    # on openedx-search) and Meilisearch (notes, and Studio content search
+    # either way) are not gated on manage_infra: a cluster this
     # stack composes into runs neither, so lehrer runs both in its own
     # namespace either way. Their keys come from openedx-secrets.
     k8s_yaml(local_dev + "/manifests/search/typesense.yaml")
-    k8s_resource("typesense", resource_deps=secret_deps, labels=["infra"])
+    # Studio search on openedx-search has the browser query Typesense directly
+    # when it is the selected backend (TYPESENSE_PUBLIC_URL in cms-config),
+    # the same way as Meilisearch below.
+    k8s_resource(
+        "typesense",
+        port_forwards=["8108:8108"] if ingress == "traefik" else [],
+        resource_deps=secret_deps,
+        labels=["infra"],
+    )
+    # The search-only key Studio signs the browser's Typesense keys with.
+    k8s_yaml(local_dev + "/manifests/search/typesense-search-key-job.yaml")
+    k8s_resource(
+        "typesense-search-key",
+        resource_deps=["typesense"],
+        labels=["infra"],
+    )
     k8s_yaml(local_dev + "/manifests/search/meilisearch.yaml")
     # The browser queries Meilisearch directly (MEILISEARCH_PUBLIC_URL in
     # cms-config). Behind Traefik that is this port-forward; a caller with its
@@ -527,7 +543,9 @@ def setup(cfg):
         resource_deps=["meilisearch"],
         labels=["infra"],
     )
-    infra_deps += ["typesense", "meilisearch", "meilisearch-key"]
+    infra_deps += [
+        "typesense", "typesense-search-key", "meilisearch", "meilisearch-key",
+    ]
 
     # ------------------------------------------------------------------ #
     # Namespace

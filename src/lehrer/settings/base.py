@@ -1071,6 +1071,74 @@ class StudioSettingsMixin(ProductionSettingsMixin):
     # host (cookies ignore the port), or each login logs the other one out.
     SESSION_COOKIE_NAME: str | None = Field(default=None)
 
+    # Studio content search on openedx-search, for a platform whose
+    # cms/envs/common.py reads OPENEDX_SEARCH_BACKENDS instead of
+    # MEILISEARCH_*. The backends map carries API keys, so a ConfigMap cannot
+    # hold it whole; _derive_openedx_search_backends builds it from the flat
+    # connection settings below and the Typesense ones on
+    # ProductionSettingsMixin, and OPENEDX_SEARCH_DEFAULT_BACKEND picks one by
+    # name. A platform that still reads MEILISEARCH_* never reads either.
+    OPENEDX_SEARCH_BACKENDS: dict[str, dict[str, str]] | None = Field(default=None)
+    OPENEDX_SEARCH_DEFAULT_BACKEND: str | None = Field(default=None)
+    # Typesense refuses a scoped search key derived from any key but one that
+    # allows only documents:search, so the browser's keys cannot come from
+    # TYPESENSE_API_KEY.
+    TYPESENSE_SEARCH_API_KEY: str | None = Field(default=None)
+    # Where the browser reaches Typesense; openedx-search falls back to the
+    # connection URL.
+    TYPESENSE_PUBLIC_URL: str | None = Field(default=None)
+    # Declared here as well as in the generated model so the Meilisearch
+    # backend survives a regeneration against a platform that no longer
+    # defines them. Unset, they defer to common.py where it still does.
+    MEILISEARCH_URL: str | None = Field(default=None)
+    MEILISEARCH_API_KEY: str | None = Field(default=None)
+    MEILISEARCH_PUBLIC_URL: str | None = Field(default=None)
+
+    @model_validator(mode="after")
+    def _derive_openedx_search_backends(self) -> StudioSettingsMixin:
+        """Declare a "typesense" and a "meilisearch" openedx-search backend.
+
+        Each is declared when its connection URL and API key are set, so one
+        environment can carry both and switch Studio search between them by
+        OPENEDX_SEARCH_DEFAULT_BACKEND alone. An OPENEDX_SEARCH_BACKENDS from
+        a settings source is kept as it is. A default that names no declared
+        backend fails here rather than on the first Studio search.
+        """
+        if self.OPENEDX_SEARCH_BACKENDS is None:
+            backends: dict[str, dict[str, str]] = {}
+            if self.TYPESENSE_URLS and self.TYPESENSE_API_KEY:
+                backends["typesense"] = {
+                    "engine": "typesense",
+                    "url": self.TYPESENSE_URLS[0],
+                    "api_key": self.TYPESENSE_API_KEY,
+                }
+                if self.TYPESENSE_SEARCH_API_KEY:
+                    backends["typesense"]["search_api_key"] = (
+                        self.TYPESENSE_SEARCH_API_KEY
+                    )
+                if self.TYPESENSE_PUBLIC_URL:
+                    backends["typesense"]["public_url"] = self.TYPESENSE_PUBLIC_URL
+            if self.MEILISEARCH_URL and self.MEILISEARCH_API_KEY:
+                backends["meilisearch"] = {
+                    "engine": "meilisearch",
+                    "url": self.MEILISEARCH_URL,
+                    "api_key": self.MEILISEARCH_API_KEY,
+                }
+                if self.MEILISEARCH_PUBLIC_URL:
+                    backends["meilisearch"]["public_url"] = self.MEILISEARCH_PUBLIC_URL
+            if backends:
+                self.OPENEDX_SEARCH_BACKENDS = backends
+        default = self.OPENEDX_SEARCH_DEFAULT_BACKEND
+        if default is not None and default not in (self.OPENEDX_SEARCH_BACKENDS or {}):
+            msg = (
+                f"OPENEDX_SEARCH_DEFAULT_BACKEND is {default!r}, which "
+                "OPENEDX_SEARCH_BACKENDS does not declare. The typesense backend "
+                "needs TYPESENSE_URLS and TYPESENSE_API_KEY, the meilisearch "
+                "backend MEILISEARCH_URL and MEILISEARCH_API_KEY."
+            )
+            raise ValueError(msg)
+        return self
+
     @model_validator(mode="after")
     def _derive_oauth2_public_url_root(self) -> StudioSettingsMixin:
         """Default the authorize URL to the LMS's public root URL."""

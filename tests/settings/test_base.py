@@ -6,9 +6,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from lehrer.cli import _paths
 from lehrer.core.settings_inventory import module_fields
 from lehrer.settings import base
 from lehrer.settings.base import (
@@ -56,6 +58,13 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "TYPESENSE_URLS",
         "TYPESENSE_API_KEY",
         "TYPESENSE_COLLECTION_PREFIX",
+        "TYPESENSE_SEARCH_API_KEY",
+        "TYPESENSE_PUBLIC_URL",
+        "MEILISEARCH_URL",
+        "MEILISEARCH_API_KEY",
+        "MEILISEARCH_PUBLIC_URL",
+        "OPENEDX_SEARCH_BACKENDS",
+        "OPENEDX_SEARCH_DEFAULT_BACKEND",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -475,6 +484,121 @@ _DEPLOYMENTS = Path(__file__).parents[2] / "deployments"
 _MIT_OL_CMS_ENTRY = _DEPLOYMENTS / "mit-ol/settings/cms/aqueduct.py"
 _MIT_OL_LMS_MODEL = _DEPLOYMENTS / "mit-ol/settings/lms/models/aqueduct.py"
 _MIT_OL_CMS_MODEL = _DEPLOYMENTS / "mit-ol/settings/cms/models/aqueduct.py"
+
+
+class TestOpenedxSearchBackends:
+    """Studio search's openedx-search backends come from flat env vars.
+
+    The keys are in openedx-secrets and the URLs in cms-config, so neither can
+    carry the OPENEDX_SEARCH_BACKENDS map on its own.
+    """
+
+    @pytest.fixture
+    def both_engines(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for key, value in {
+            "TYPESENSE_URLS": '["http://typesense:8108"]',
+            "TYPESENSE_API_KEY": "ts-admin",  # pragma: allowlist secret
+            "TYPESENSE_SEARCH_API_KEY": "ts-search",  # pragma: allowlist secret
+            "TYPESENSE_PUBLIC_URL": "http://localhost:8108",
+            "MEILISEARCH_URL": "http://meilisearch:7700",
+            "MEILISEARCH_API_KEY": "meili",  # pragma: allowlist secret
+            "MEILISEARCH_PUBLIC_URL": "http://localhost:7700",
+        }.items():
+            monkeypatch.setenv(key, value)
+
+    @pytest.mark.usefixtures("both_engines")
+    def test_both_engines_are_declared(self) -> None:
+        assert StudioSettingsMixin().OPENEDX_SEARCH_BACKENDS == {
+            "typesense": {
+                "engine": "typesense",
+                "url": "http://typesense:8108",
+                "api_key": "ts-admin",  # pragma: allowlist secret
+                "search_api_key": "ts-search",  # pragma: allowlist secret
+                "public_url": "http://localhost:8108",
+            },
+            "meilisearch": {
+                "engine": "meilisearch",
+                "url": "http://meilisearch:7700",
+                "api_key": "meili",  # pragma: allowlist secret
+                "public_url": "http://localhost:7700",
+            },
+        }
+
+    @pytest.mark.usefixtures("both_engines")
+    @pytest.mark.parametrize("engine", ["typesense", "meilisearch"])
+    def test_the_default_selects_either_engine(
+        self, monkeypatch: pytest.MonkeyPatch, engine: str
+    ) -> None:
+        monkeypatch.setenv("OPENEDX_SEARCH_DEFAULT_BACKEND", engine)
+        settings = StudioSettingsMixin()
+        assert settings.OPENEDX_SEARCH_BACKENDS is not None
+        assert settings.OPENEDX_SEARCH_BACKENDS[engine]["engine"] == engine
+
+    def test_an_engine_without_a_key_is_not_declared(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MEILISEARCH_URL", "http://meilisearch:7700")
+        assert StudioSettingsMixin().OPENEDX_SEARCH_BACKENDS is None
+
+    def test_optional_keys_are_left_out_rather_than_empty(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # openedx-search rejects an empty search_api_key or public_url.
+        monkeypatch.setenv("TYPESENSE_URLS", '["http://typesense:8108"]')
+        monkeypatch.setenv("TYPESENSE_API_KEY", "ts-admin")  # pragma: allowlist secret
+        backends = StudioSettingsMixin().OPENEDX_SEARCH_BACKENDS
+        assert backends == {
+            "typesense": {
+                "engine": "typesense",
+                "url": "http://typesense:8108",
+                "api_key": "ts-admin",  # pragma: allowlist secret
+            }
+        }
+
+    @pytest.mark.usefixtures("both_engines")
+    def test_a_supplied_map_is_kept(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        supplied = {"other": {"engine": "typesense", "url": "u", "api_key": "k"}}
+        monkeypatch.setenv("OPENEDX_SEARCH_BACKENDS", json.dumps(supplied))
+        assert StudioSettingsMixin().OPENEDX_SEARCH_BACKENDS == supplied
+
+    def test_a_default_naming_no_backend_fails_at_load(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("OPENEDX_SEARCH_DEFAULT_BACKEND", "typesense")
+        with pytest.raises(ValueError, match="TYPESENSE_URLS and TYPESENSE_API_KEY"):
+            StudioSettingsMixin()
+
+    def test_local_dev_selects_a_backend_it_declares(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # cms-config plus openedx-secrets, as the CMS pod sees them.
+        local_dev = _paths.local_dev_dir()
+        configmap = yaml.safe_load(
+            (local_dev / "manifests/platform/configmap-cms.yaml").read_text()
+        )
+        secrets = yaml.safe_load((local_dev / "secret-defaults.yaml").read_text())
+        env = {entry["key"]: entry["default"] for entry in secrets["secrets"]}
+        env.update(configmap["data"])
+        for key in (
+            "TYPESENSE_URLS",
+            "TYPESENSE_API_KEY",
+            "TYPESENSE_SEARCH_API_KEY",
+            "TYPESENSE_PUBLIC_URL",
+            "MEILISEARCH_URL",
+            "MEILISEARCH_API_KEY",
+            "MEILISEARCH_PUBLIC_URL",
+            "OPENEDX_SEARCH_DEFAULT_BACKEND",
+        ):
+            monkeypatch.setenv(key, env[key])
+        settings = StudioSettingsMixin()
+        assert settings.OPENEDX_SEARCH_DEFAULT_BACKEND == "meilisearch"
+        assert settings.OPENEDX_SEARCH_BACKENDS is not None
+        assert set(settings.OPENEDX_SEARCH_BACKENDS) == {"typesense", "meilisearch"}
+        assert "search_api_key" in settings.OPENEDX_SEARCH_BACKENDS["typesense"]
+
+    @pytest.mark.usefixtures("both_engines")
+    def test_the_lms_declares_no_backends(self) -> None:
+        assert not hasattr(ProductionSettingsMixin(), "OPENEDX_SEARCH_BACKENDS")
 
 
 def _declared_field(path: Path, name: str) -> tuple[str, dict[str, Any]]:

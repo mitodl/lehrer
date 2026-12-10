@@ -1,0 +1,81 @@
+---
+# Creates the search-only Typesense key Studio search signs the browser's
+# scoped keys with (TYPESENSE_SEARCH_API_KEY in openedx-secrets), on a
+# platform that runs Studio search on openedx-search. Typesense refuses a
+# scoped key derived from a key that allows more than documents:search, so the
+# admin key cannot sign them.
+#
+# Typesense takes the key's value from the request, so it is known in
+# advance. 201 creates it and 409 means a key with that value exists; either
+# way the Job then checks the key can search (a probe collection answers 404,
+# not 401) and cannot list collections (401), so a key with the same value but
+# broader actions fails here instead of on the first Studio search. The key
+# lives in Typesense's data directory, so trigger this Job again after that
+# volume is deleted.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: typesense-search-key
+  namespace: openedx
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: typesense-search-key
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: create-key
+        # The Typesense image has no curl; the Meilisearch one (also pulled for
+        # the meilisearch-key Job) does.
+        image: docker.io/getmeili/meilisearch:v1.56.2
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          base=http://typesense.openedx.svc.cluster.local:8108
+          # Keys go in header files rather than argv, where any process
+          # listing would show them.
+          printf 'X-TYPESENSE-API-KEY: %s\n' "$TYPESENSE_API_KEY" > /tmp/admin
+          printf 'X-TYPESENSE-API-KEY: %s\n' "$TYPESENSE_SEARCH_API_KEY" > /tmp/search
+          printf '{"description": "Studio content search", "actions": ["documents:search"], "collections": ["*"], "value": "%s"}' \
+            "$TYPESENSE_SEARCH_API_KEY" > /tmp/request
+          code=$(curl -sS -o /tmp/response -w '%{http_code}' -H @/tmp/admin \
+            -H 'Content-Type: application/json' --data @/tmp/request "$base/keys")
+          case "$code" in
+            201|409) echo "==> Typesense search key present (HTTP $code)" ;;
+            *) echo "==> creating the Typesense search key failed (HTTP $code)"
+               cat /tmp/response
+               exit 1 ;;
+          esac
+          search=$(curl -sS -o /dev/null -w '%{http_code}' -H @/tmp/search \
+            "$base/collections/typesense-search-key-probe/documents/search?q=*")
+          list=$(curl -sS -o /dev/null -w '%{http_code}' -H @/tmp/search \
+            "$base/collections")
+          if [ "$search" != 404 ] || [ "$list" != 401 ]; then
+            echo "==> TYPESENSE_SEARCH_API_KEY is not a search-only key" \
+                 "(search HTTP $search, want 404; list collections HTTP $list," \
+                 "want 401). Another key with this value may exist; delete it" \
+                 "or pick another TYPESENSE_SEARCH_API_KEY."
+            exit 1
+          fi
+          echo "==> TYPESENSE_SEARCH_API_KEY is search-only"
+        env:
+        - name: TYPESENSE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: openedx-secrets
+              key: TYPESENSE_API_KEY
+        - name: TYPESENSE_SEARCH_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: openedx-secrets
+              key: TYPESENSE_SEARCH_API_KEY
+        resources:
+          requests:
+            memory: "16Mi"
+            cpu: "10m"
+          limits:
+            memory: "64Mi"

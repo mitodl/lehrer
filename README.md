@@ -172,8 +172,10 @@ completes.
 
 Search runs on Typesense (forum search, and edx-search's engine) and
 Meilisearch (Studio content search for Libraries V2, and notes) in the
-`openedx` namespace, keyed by `TYPESENSE_API_KEY`, `MEILISEARCH_MASTER_KEY` and
-`MEILISEARCH_API_KEY`. A cluster set up before those keys existed has a Secret
+`openedx` namespace, keyed by `TYPESENSE_API_KEY`, `TYPESENSE_SEARCH_API_KEY`,
+`MEILISEARCH_MASTER_KEY` and `MEILISEARCH_API_KEY`. Studio content search on a
+platform that has moved to openedx-search can use either engine (see below). A
+cluster set up before those keys existed has a Secret
 without them, and the search pods stay in `CreateContainerConfigError` until
 `lehrer dev setup` is re-run to rewrite the Secret. Tilt also leaves the
 OpenSearch Helm release such a cluster used to run in place; remove it with
@@ -203,6 +205,26 @@ The browser queries Meilisearch directly, at `MEILISEARCH_PUBLIC_URL`
 (`http://localhost:7700`, port-forwarded by Tilt). The Libraries V2 pages
 themselves are in the course-authoring MFE at
 `http://localhost:8010/authoring`.
+
+A platform whose Studio search runs on
+[openedx-search](https://github.com/openedx/openedx-search) reads
+`OPENEDX_SEARCH_BACKENDS` instead of `MEILISEARCH_*`. Studio's settings declare
+two backends from the same connection settings: `typesense`
+(`TYPESENSE_URLS`, `TYPESENSE_API_KEY`, `TYPESENSE_SEARCH_API_KEY`,
+`TYPESENSE_PUBLIC_URL`) and `meilisearch` (`MEILISEARCH_URL`,
+`MEILISEARCH_API_KEY`, `MEILISEARCH_PUBLIC_URL`).
+`OPENEDX_SEARCH_DEFAULT_BACKEND` in `configmap-cms.yaml` picks one,
+`meilisearch` by default: upstream frontend-app-authoring queries the engine
+with a Meilisearch client only, so the browser's Studio search fails on
+Typesense unless the authoring MFE is built from a branch that has a Typesense
+client. Typesense is configured either way. The
+`typesense-search-key` Job creates the search-only key Studio signs the
+browser's Typesense keys with, and Tilt port-forwards Typesense on
+`http://localhost:8108`. To switch engines, change
+`OPENEDX_SEARCH_DEFAULT_BACKEND` (Tilt rolls the CMS pods), trigger
+`edxapp-migrate` to create the indexes on the new engine, and run
+`reindex_studio` as above. A platform that still reads `MEILISEARCH_*` ignores
+all of this.
 
 > **Existing clusters:** the MariaDB CR used to carry its own root-password
 > Secret, and `spec.rootPasswordSecretKeyRef` is immutable. A cluster created

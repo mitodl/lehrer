@@ -43,18 +43,35 @@ data:
   TYPESENSE_URLS: '["http://typesense.openedx.svc.cluster.local:8108"]'
   TYPESENSE_COLLECTION_PREFIX: "openedx_"
 
-  # Studio content search (Libraries V2) on Meilisearch
+  # Studio content search (Libraries V2). The CMS migrate (edxapp-migrate's
+  # migrate-cms container, which runs with this ConfigMap) creates and
+  # configures the indexes in a post_migrate hook.
+  #
+  # A platform that still reads MEILISEARCH_* runs it on Meilisearch
   # (local-dev/manifests/search/meilisearch.yaml). MEILISEARCH_API_KEY comes
-  # from openedx-secrets; the meilisearch-key Job creates it. The CMS migrate
-  # creates and configures the indexes in a post_migrate hook, and runs under
-  # edxapp-migrate with lms-config's environment, so job-migrate.yaml maps
-  # ENABLED and URL from here rather than restating them.
+  # from openedx-secrets; the meilisearch-key Job creates it.
   MEILISEARCH_ENABLED: "true"
   MEILISEARCH_URL: "http://meilisearch.openedx.svc.cluster.local:7700"
   # The browser queries Meilisearch directly with a tenant token Studio signs.
   # lehrer-core.star port-forwards 7700 when Traefik is the ingress; a caller
   # with its own ingress overrides this.
   MEILISEARCH_PUBLIC_URL: "http://localhost:7700"
+  #
+  # A platform on openedx-search reads OPENEDX_SEARCH_BACKENDS instead, which
+  # StudioSettingsMixin (src/lehrer/settings/base.py) builds from the
+  # MEILISEARCH_* above and the TYPESENSE_* settings: a "meilisearch" and a
+  # "typesense" backend. This picks the one Studio search uses. It is
+  # meilisearch because upstream frontend-app-authoring queries the engine
+  # with a Meilisearch client only, so with typesense the browser's Studio
+  # search fails. Typesense stays fully configured: set this to "typesense"
+  # to switch (with an authoring MFE that has a Typesense client), then
+  # trigger edxapp-migrate to create the indexes there and run reindex_studio
+  # to fill them.
+  OPENEDX_SEARCH_DEFAULT_BACKEND: "meilisearch"
+  # The browser queries Typesense directly with a scoped key Studio derives
+  # from TYPESENSE_SEARCH_API_KEY (openedx-secrets; the typesense-search-key
+  # Job creates it). lehrer-core.star port-forwards 8108 the same way as 7700.
+  TYPESENSE_PUBLIC_URL: "http://localhost:8108"
 
   LMS_BASE_URL: "http://localhost:8000"
   CMS_BASE_URL: "http://localhost:8010"
