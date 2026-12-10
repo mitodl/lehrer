@@ -1850,8 +1850,6 @@ class AqueductSettings(BaseSettings):
     )  # refine type
     XBLOCK_NOAUTH_HANDLER_ALLOWLIST: Annotated[list[Any], NoDecode] = Field(
         default_factory=lambda: [
-            "xmodule.lti_block._BuiltInLTIBlock.grade_handler",
-            "xmodule.lti_2_util.LTI20BlockMixin.lti_2_0_result_rest_handler",
             "xblock_lti.block.LTIBlock.grade_handler",
             "xblock_lti.lti_2_util.LTI20BlockMixin.lti_2_0_result_rest_handler",
             "lti_consumer.lti_xblock.LtiConsumerXBlock.outcome_service_handler",
@@ -4014,14 +4012,6 @@ class AqueductSettings(BaseSettings):
     USE_EXTRACTED_ANNOTATABLE_BLOCK: bool = Field(
         default=True,
         description=".. toggle_name: USE_EXTRACTED_ANNOTATABLE_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted annotatable XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
-    USE_EXTRACTED_LTI_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_LTI_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted LTI XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
-    USE_EXTRACTED_POLL_QUESTION_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_POLL_QUESTION_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted poll question XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
     )
     USE_EXTRACTED_PROBLEM_BLOCK: bool = Field(
         default=True,
