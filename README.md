@@ -717,6 +717,14 @@ codejailservice's own settings turn off every resource limit, so a deployment se
 - The sandbox and service users have fixed UIDs (51873 and 51874). `NPROC` counts every process and thread a UID owns in its user namespace, and codejail applies it before running sudo, so with a common UID such as 1000 the host's processes would count against it. Run the container in its own user namespace (`hostUsers: false` in Kubernetes) so containers on one host don't share the count; the UIDs stay below 65536 to fit in the range Kubernetes maps.
 - The sandbox venv's `sitecustomize.py` sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1, since sudo clears the environment. Otherwise numpy starts a thread per node CPU, and `NPROC` and `CPU` count every thread.
 
+codejail's documented setup confines jailed code with an AppArmor profile, which needs AppArmor on the host. The image instead installs `/sandbox/venv/bin/codejail-confine` (`src/lehrer/core/codejail_confine.py`), and a deployment points `python_bin` at it and lets its sudoers run nothing else as the sandbox user. It confines its own process with Landlock and seccomp, then runs `jailed_code` in it, so jailed code:
+
+- reads only the sandbox venv, the interpreter's `sys.path`, the shared library directories and its run's directory, and writes only to the run's `tmp`;
+- can't exec anything (`sys.executable` included), create a non-Unix socket, connect or bind TCP, ptrace, create namespaces, or use System V IPC (whose objects other runs could reach and which outlive the run), and on Landlock ABI 6+ (Linux 6.12) can't signal processes outside its run;
+- can still fork and start threads, within `NPROC`, and use Unix sockets (Landlock doesn't check `connect()` to a pathname socket, so the container shouldn't expose one).
+
+It gives the errors codejail-service's startup checks and `api_tests` expect (`PermissionError: [Errno 13]` for `os.listdir('/')`, `subprocess` and `socket()`). The node's kernel needs Landlock ABI 4 (Linux 6.7) or newer; on an older kernel, or one without Landlock, every jailed run fails rather than running unconfined. The `01-sandbox` sudoers file keeps the service user from bypassing the wrapper: it allows no `SETENV` (only `TMPDIR` passes, so `LD_PRELOAD` can't run before the wrapper confines itself) and only the exact `find` command codejail uses to clean a run's `tmp`.
+
 ### Building the edx-notes Service
 
 The edx-notes-api service provides student annotation functionality:

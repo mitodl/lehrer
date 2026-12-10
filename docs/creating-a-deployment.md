@@ -433,7 +433,7 @@ and `--shared-src` on the `build_site` / `watch_site` call.
 |---|---|---|---|
 | `release_name` | `str` | `"master"` | Open edX release name |
 | `python_version` | `str` | `None` | Python version. Auto-detected: `3.12` for `master`, `3.11` for others |
-| `codejail_config` | `Directory` | **required** | Directory with the `01-sandbox` sudoers file and `codejail_settings.py`, which defines `DeploymentConfig` (a subclass of codejailservice's `ProductionConfig`) with the resource limits for jailed code. There is no fallback — omitting the flag or either file fails the build |
+| `codejail_config` | `Directory` | **required** | Directory with the `01-sandbox` sudoers file and `codejail_settings.py`, which defines `DeploymentConfig` (a subclass of codejailservice's `ProductionConfig`) with the resource limits for jailed code and `python_bin` set to `/sandbox/venv/bin/codejail-confine`, the Landlock and seccomp wrapper the image installs (see `deployments/generic/codejail_config/`). The sudoers file should let the service user run only that wrapper, without `SETENV`, and codejail's exact `find` cleanup command as the sandbox user. There is no fallback — omitting the flag or either file fails the build |
 
 ---
 

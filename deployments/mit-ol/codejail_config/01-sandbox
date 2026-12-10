@@ -1,3 +1,9 @@
-debian ALL=(sandbox) SETENV:NOPASSWD:/sandbox/venv/bin/python, /usr/bin/python3, /usr/bin/python3.8, /usr/bin/python3.11
-debian ALL=(sandbox) SETENV:NOPASSWD:/usr/bin/find
-debian ALL=(ALL) NOPASSWD:/usr/bin/pkill
+# Jailed code runs only through codejail-confine (Landlock and seccomp), and
+# the service user can't start anything else as the sandbox user: no SETENV,
+# so only TMPDIR passes on the command line (LD_PRELOAD and the like would run
+# before the wrapper confines itself), and find takes only the form codejail's
+# cleanup of a run's tmp uses, since find -exec could start any program.
+Defaults!/sandbox/venv/bin/codejail-confine env_keep += "TMPDIR"
+debian ALL=(sandbox) NOPASSWD: /sandbox/venv/bin/codejail-confine
+debian ALL=(sandbox) NOPASSWD: /usr/bin/find ^/tmp/codejail-[a-z0-9_]+/tmp -mindepth 1 -maxdepth 1 -exec rm -rf \{\} ;$
+debian ALL=(ALL) NOPASSWD: /usr/bin/pkill
