@@ -346,6 +346,6 @@ cells:
   # edx-platform pins 5.0.0 on release/verawood, where the Typesense engine
   # fails to index large courses with InvalidURL("URL component 'query' too
   # long"). Fixed in 5.0.1 (https://github.com/openedx/edx-search/pull/263),
-  # with the Typesense "Explore courses" fix; 5.0.2 and 5.0.3 add only
-  # Meilisearch fixes. Remove once the pin there reaches 5.0.1.
+  # with the Typesense "Explore courses" fix; 5.0.2 and 5.0.3 change no
+  # Typesense behaviour. Remove once the pin there reaches 5.0.1.
   - edx-search==5.0.3
