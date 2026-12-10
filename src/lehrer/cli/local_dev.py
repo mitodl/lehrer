@@ -816,6 +816,7 @@ def start(
     settings_namespace: str | None = None,
     mfe_hot_reload: bool = False,
     platform_source: str | None = None,
+    authoring_source: str | None = None,
     stream: bool = False,
 ) -> None:
     """Start the dev environment (``tilt up``).
@@ -836,6 +837,9 @@ def start(
         Build the platform image from this edx-platform checkout (a git
         worktree works) instead of the ``build_manifest.yaml`` cell's
         ``platform_repo``/``platform_branch``.
+    authoring_source
+        Build the legacy authoring MFE from this frontend-app-authoring
+        checkout instead of the upstream branch for the release.
     stream
         Stream Tilt logs to the terminal instead of only the web UI.
     """
@@ -876,6 +880,8 @@ def start(
         tilt_args += ["--mfe-hot-reload"]
     if platform_source is not None:
         tilt_args += ["--platform-source", str(Path(platform_source).resolve())]
+    if authoring_source is not None:
+        tilt_args += ["--authoring-source", str(Path(authoring_source).resolve())]
 
     cmd = ["tilt", "up", "--file", str(_paths.tiltfile())]
     if stream:

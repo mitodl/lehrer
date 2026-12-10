@@ -64,7 +64,8 @@ data:
   # meilisearch because upstream frontend-app-authoring queries the engine
   # with a Meilisearch client only, so with typesense the browser's Studio
   # search fails. Typesense stays fully configured: set this to "typesense"
-  # to switch (with an authoring MFE that has a Typesense client), then
+  # to switch (with an authoring MFE that has a Typesense client, e.g. built
+  # with `lehrer dev start --authoring-source`), then
   # trigger edxapp-migrate to create the indexes there and run reindex_studio
   # to fill them.
   OPENEDX_SEARCH_DEFAULT_BACKEND: "meilisearch"

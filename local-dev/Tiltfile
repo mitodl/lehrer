@@ -7,6 +7,7 @@
 #   lehrer dev start     # tilt up (this file)
 #   lehrer dev start --deployment-config ../deployments/mit-ol --deployment-name mitxonline --mfe-hot-reload
 #   lehrer dev start --platform-source ~/code/edx-platform   # build from a local checkout
+#   lehrer dev start --authoring-source ~/code/frontend-app-authoring
 #   lehrer dev stop      # tilt down
 #
 # It can still be invoked directly for debugging:
@@ -43,6 +44,12 @@ config.define_string(
           "build_manifest.yaml cell's platform_repo/platform_branch (default: the cell's)",
 )
 
+config.define_string(
+    "authoring-source",
+    usage="Build the legacy authoring MFE from this frontend-app-authoring checkout " +
+          "instead of the upstream branch for the release (default: upstream)",
+)
+
 cfg = config.parse()
 
 setup({
@@ -70,4 +77,5 @@ setup({
     "deploy_name":     cfg.get("deployment-name") or "generic",
     "settings_ns":     cfg.get("settings-namespace") or "generic",
     "platform_source": cfg.get("platform-source") or "",
+    "authoring_source": cfg.get("authoring-source") or "",
 })

@@ -58,6 +58,10 @@ MONGODB_OPERATOR_CHART_VERSION = "0.13.0"
 # renovate: datasource=helm registryUrl=https://valkey.io/valkey-helm/ depName=valkey
 VALKEY_CHART_VERSION = "1.0.0"
 
+# The package.json name of frontend-app-authoring, which --authoring-source has
+# to point at.
+AUTHORING_PACKAGE = "@edx/frontend-app-authoring"
+
 def _dev_hosts(frontend_dir):
     """Return the deployment's local-dev hostname declarations.
 
@@ -298,6 +302,7 @@ def setup(cfg):
     deploy_name = take("deploy_name")
     settings_ns = take("settings_ns")
     platform_source = take("platform_source")
+    authoring_source = take("authoring_source")
     notes_repo = take("notes_repo")
     helm_override_dir = take("helm_override_dir")
     local_dev = take("local_dev_dir")
@@ -347,6 +352,27 @@ def setup(cfg):
             "--platform-source " + platform_source + " has no manage.py. " +
             "Point it at the root of an edx-platform checkout."
         )
+
+    # Likewise a local frontend-app-authoring checkout for the legacy authoring
+    # MFE, instead of the upstream branch for the release.
+    if authoring_source and not authoring_source.startswith("/"):
+        authoring_source = local_dev + "/" + authoring_source
+    authoring_source = authoring_source.rstrip("/")
+    if authoring_source and ingress != "traefik":
+        fail(
+            "--authoring-source only applies to the standalone (Traefik) stack; " +
+            "a caller with its own ingress builds its own authoring MFE."
+        )
+    if authoring_source:
+        authoring_package = authoring_source + "/package.json"
+        if not os.path.exists(authoring_package) or decode_json(
+            read_file(authoring_package)
+        ).get("name") != AUTHORING_PACKAGE:
+            fail(
+                "--authoring-source " + authoring_source + " has no package.json " +
+                "named " + AUTHORING_PACKAGE + ". Point it at the root of a " +
+                "frontend-app-authoring checkout."
+            )
 
     # Images are built and referenced (here and in the static manifests) by bare
     # name, e.g. "openedx-platform", and Tilt prepends the registry. A registry
@@ -1177,6 +1203,24 @@ def setup(cfg):
         ]
         authoring_branch = "master" if release_name == "master" else "release/" + release_name
         authoring_ctx = "/tmp/lehrer-mfe-dist/authoring"
+        # With --authoring-source only its package manifests are deps, so a
+        # dependency change rebuilds the image. Other edits do not: the
+        # checkout is mounted before `npm install`, so any change to it re-runs
+        # the install and the production webpack build, and saves made while
+        # editing would queue one build after another. `tilt trigger
+        # mfe-authoring` builds when an edit should reach the bundle.
+        if authoring_source:
+            authoring_source_flag = " --mfe-source " + authoring_source
+            authoring_source_deps = [
+                authoring_source + "/package.json",
+                authoring_source + "/package-lock.json",
+            ]
+        else:
+            authoring_source_flag = (
+                " --mfe-repo https://github.com/openedx/frontend-app-authoring" +
+                " --mfe-branch " + authoring_branch
+            )
+            authoring_source_deps = []
 
         custom_build(
             ref="openedx-mfe-authoring",
@@ -1186,8 +1230,7 @@ def setup(cfg):
                 "mkdir -p " + authoring_ctx + " && " +
                 "dagger --progress=plain call mfe build-legacy-configured" +
                 " --mfe-name authoring" +
-                " --mfe-repo https://github.com/openedx/frontend-app-authoring" +
-                " --mfe-branch " + authoring_branch +
+                authoring_source_flag +
                 " --release-name " + release_name +
                 " --deployment-name " + legacy_deployment +
                 " --slot-config " + legacy_slot_config +
@@ -1211,7 +1254,7 @@ def setup(cfg):
                 legacy_slot_config,
                 local_dev + "/Dockerfile.mfe-legacy",
                 local_dev + "/nginx-mfe-legacy.conf.template",
-            ],
+            ] + authoring_source_deps,
             skips_local_docker=True,
             dir=lehrer_root,
         )

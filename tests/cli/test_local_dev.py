@@ -2003,24 +2003,26 @@ class TestToolVersions:
         assert "UNKNOWN: tilt" in capsys.readouterr().out
 
 
+def _start_tilt_args(monkeypatch: pytest.MonkeyPatch, **kwargs: Any) -> list[str]:
+    """Return the arguments ``lehrer dev start`` passes after ``tilt up --``."""
+    ran: list[tuple[str, ...]] = []
+    for warning in (
+        "_warn_on_stale_mariadb_secret_ref",
+        "_warn_on_uncollated_edxapp_database",
+        "_warn_on_stale_loadbalancer_ports",
+    ):
+        monkeypatch.setattr(local_dev, warning, lambda: None)
+    monkeypatch.setattr(local_dev, "_cluster_state", lambda: "absent")
+    monkeypatch.setattr(local_dev, "run", lambda *a, **k: ran.append(a))
+    local_dev.start(**kwargs)
+    (tilt_up,) = ran
+    return list(tilt_up[tilt_up.index("--") + 1 :]) if "--" in tilt_up else []
+
+
 class TestPlatformSource:
     """``lehrer dev start --platform-source`` builds the image from a checkout."""
 
     STAR = _paths.local_dev_dir() / "lehrer-core.star"
-
-    def _tilt_args(self, monkeypatch: pytest.MonkeyPatch, **kwargs: Any) -> list[str]:
-        ran: list[tuple[str, ...]] = []
-        for warning in (
-            "_warn_on_stale_mariadb_secret_ref",
-            "_warn_on_uncollated_edxapp_database",
-            "_warn_on_stale_loadbalancer_ports",
-        ):
-            monkeypatch.setattr(local_dev, warning, lambda: None)
-        monkeypatch.setattr(local_dev, "_cluster_state", lambda: "absent")
-        monkeypatch.setattr(local_dev, "run", lambda *a, **k: ran.append(a))
-        local_dev.start(**kwargs)
-        (tilt_up,) = ran
-        return list(tilt_up[tilt_up.index("--") + 1 :]) if "--" in tilt_up else []
 
     def test_a_relative_checkout_reaches_tilt_as_an_absolute_path(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -2028,13 +2030,13 @@ class TestPlatformSource:
         # Tilt resolves a relative path against its own cwd, not the caller's.
         (tmp_path / "edx-platform").mkdir()
         monkeypatch.chdir(tmp_path)
-        args = self._tilt_args(monkeypatch, platform_source="edx-platform")
+        args = _start_tilt_args(monkeypatch, platform_source="edx-platform")
         assert args == ["--platform-source", str(tmp_path / "edx-platform")]
 
     def test_omitted_leaves_the_cell_repo_in_charge(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        assert "--platform-source" not in self._tilt_args(monkeypatch)
+        assert "--platform-source" not in _start_tilt_args(monkeypatch)
 
     def test_the_platform_build_passes_the_checkout_as_source(self) -> None:
         star = self.STAR.read_text()
@@ -2048,3 +2050,48 @@ class TestPlatformSource:
         build = star.split("ref=platform_image,", 1)[1].split("custom_build(", 1)[0]
         assert "] + platform_source_deps," in build
         assert "platform_source," not in build
+
+
+class TestAuthoringSource:
+    """``lehrer dev start --authoring-source`` builds the authoring MFE from a checkout."""
+
+    STAR = _paths.local_dev_dir() / "lehrer-core.star"
+
+    def _build(self) -> str:
+        star = self.STAR.read_text()
+        return star.split('ref="openedx-mfe-authoring",', 1)[1].split(
+            "skips_local_docker", 1
+        )[0]
+
+    def test_a_relative_checkout_reaches_tilt_as_an_absolute_path(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        (tmp_path / "frontend-app-authoring").mkdir()
+        monkeypatch.chdir(tmp_path)
+        args = _start_tilt_args(monkeypatch, authoring_source="frontend-app-authoring")
+        assert args == [
+            "--authoring-source",
+            str(tmp_path / "frontend-app-authoring"),
+        ]
+
+    def test_the_checkout_replaces_the_upstream_clone(self) -> None:
+        star = self.STAR.read_text()
+        assert "authoring_source_flag +" in self._build()
+        assert 'authoring_source_flag = " --mfe-source " + authoring_source' in star
+        # The upstream repo and branch are the fallback, not passed alongside.
+        assert "--mfe-repo" not in self._build()
+
+    def test_only_package_manifests_of_the_checkout_are_watched(self) -> None:
+        star = self.STAR.read_text()
+        assert "] + authoring_source_deps," in self._build()
+        deps = star.split("authoring_source_deps = [", 1)[1].split("]", 1)[0]
+        assert set(re.findall(r'"/([^"]+)"', deps)) == {
+            "package.json",
+            "package-lock.json",
+        }
+
+    def test_the_checkout_must_be_frontend_app_authoring(self) -> None:
+        # The name the star checks is the one upstream publishes.
+        star = self.STAR.read_text()
+        assert 'AUTHORING_PACKAGE = "@edx/frontend-app-authoring"' in star
+        assert ').get("name") != AUTHORING_PACKAGE' in star

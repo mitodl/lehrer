@@ -217,7 +217,9 @@ two backends from the same connection settings: `typesense`
 `meilisearch` by default: upstream frontend-app-authoring queries the engine
 with a Meilisearch client only, so the browser's Studio search fails on
 Typesense unless the authoring MFE is built from a branch that has a Typesense
-client. Typesense is configured either way. The
+client (`--authoring-source`, see
+[Building from local checkouts](#building-from-local-checkouts)). Typesense is
+configured either way. The
 `typesense-search-key` Job creates the search-only key Studio signs the
 browser's Typesense keys with, and Tilt port-forwards Typesense on
 `http://localhost:8108`. To switch engines, change
@@ -390,7 +392,7 @@ started them. A finished Job's pod cannot be live-updated, and Tilt answers that
 by rebuilding the image for that resource, which would turn every settings edit
 back into a full build.
 
-#### Building from a local edx-platform checkout
+#### Building from local checkouts
 
 The platform image is normally built from the `platform_repo` and
 `platform_branch` of the selected `build_manifest.yaml` cell. To run a branch
@@ -417,6 +419,31 @@ should reach the pods:
 ```bash
 tilt trigger cms
 ```
+
+The legacy authoring MFE (`/authoring` on Studio's port) is built from
+upstream frontend-app-authoring's branch for the release. `--authoring-source`
+builds it from a checkout instead, e.g. one carrying a change Studio's search
+UI needs:
+
+```bash
+lehrer dev start --authoring-source ~/code/frontend-app-authoring
+```
+
+The Tiltfile refuses to load with a directory whose `package.json` is not
+named `@edx/frontend-app-authoring`. The build leaves out the checkout's `.git`,
+`node_modules`, `dist` and `coverage` (`MFE_SOURCE_IGNORE` in
+`src/lehrer/core/mfe.py`), and runs `npm install` and the production webpack
+build itself. Tilt watches only `package.json` and `package-lock.json`: any
+other edit would re-run both, so saves made while editing would queue one
+build after another. For quick iteration run the MFE's own dev server; to
+put an edit into the cluster's bundle:
+
+```bash
+tilt trigger mfe-authoring
+```
+
+Pass both flags to run a platform branch with the authoring branch that goes
+with it.
 
 #### Database collation
 
