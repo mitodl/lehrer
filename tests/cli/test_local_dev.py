@@ -2042,7 +2042,7 @@ class TestPlatformSource:
         star = self.STAR.read_text()
         build = star.split("ref=platform_image,", 1)[1].split("custom_build(", 1)[0]
         assert "platform_source_flag +" in build
-        assert 'platform_source_flag = " --source " + platform_source' in star
+        assert 'platform_source_flag = " --source \'" + platform_source + "\'"' in star
 
     def test_only_dependency_manifests_of_the_checkout_are_watched(self) -> None:
         # Watching the whole tree would turn every edit into a full build.
@@ -2077,7 +2077,10 @@ class TestAuthoringSource:
     def test_the_checkout_replaces_the_upstream_clone(self) -> None:
         star = self.STAR.read_text()
         assert "authoring_source_flag +" in self._build()
-        assert 'authoring_source_flag = " --mfe-source " + authoring_source' in star
+        assert (
+            'authoring_source_flag = " --mfe-source \'" + authoring_source + "\'"'
+            in star
+        )
         # The upstream repo and branch are the fallback, not passed alongside.
         assert "--mfe-repo" not in self._build()
 

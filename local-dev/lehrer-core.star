@@ -25,7 +25,11 @@
 #     # of that name, or the deployment's only one (see _active_site).
 #     "deploy_name":     "generic",
 #     "settings_ns":     "production",
-#     "notes_repo":      "https://github.com/openedx/edx-notes-api",
+#     # Absolute paths to local checkouts to build from, or "" to clone the
+#     # build manifest's platform branch and the upstream authoring MFE.
+#     "platform_source": "",   # an edx-platform checkout
+#     "authoring_source": "",  # a frontend-app-authoring checkout
+#     "notes_repo":     "https://github.com/openedx/edx-notes-api",
 #     "helm_override_dir": "",   # path to dir with override Helm values, or ""
 #     "local_dev_dir":   "/abs/path/to/lehrer/local-dev",
 #     "apply_platform_configmaps": True,  # False when caller applies its own
@@ -374,6 +378,13 @@ def setup(cfg):
                 "frontend-app-authoring checkout."
             )
 
+    # Both paths go into the custom_build shell commands, single-quoted so a
+    # path with a space stays one argument. A single quote can't be quoted
+    # that way, so it is refused here instead of breaking the command.
+    for flag, path in [("--platform-source", platform_source), ("--authoring-source", authoring_source)]:
+        if "'" in path:
+            fail(flag + " " + path + " contains a single quote; use a path without one.")
+
     # Images are built and referenced (here and in the static manifests) by bare
     # name, e.g. "openedx-platform", and Tilt prepends the registry. A registry
     # host in the ref would tie the manifests to one caller's registry, and Tilt
@@ -544,7 +555,11 @@ def setup(cfg):
         resource_deps=secret_deps,
         labels=["infra"],
     )
-    # The search-only key Studio signs the browser's Typesense keys with.
+    # The search-only key Studio signs the browser's Typesense keys with. It
+    # stays out of infra_deps: only a Studio pointed at Typesense needs it,
+    # and a cluster set up before TYPESENSE_SEARCH_API_KEY existed has no
+    # value for it until `lehrer dev setup` runs again, which would otherwise
+    # hold every platform resource on a Job that cannot start.
     k8s_yaml(local_dev + "/manifests/search/typesense-search-key-job.yaml")
     k8s_resource(
         "typesense-search-key",
@@ -570,7 +585,7 @@ def setup(cfg):
         labels=["infra"],
     )
     infra_deps += [
-        "typesense", "typesense-search-key", "meilisearch", "meilisearch-key",
+        "typesense", "meilisearch", "meilisearch-key",
     ]
 
     # ------------------------------------------------------------------ #
@@ -645,7 +660,7 @@ def setup(cfg):
     platform_source_flag = ""
     platform_source_deps = []
     if platform_source:
-        platform_source_flag = " --source " + platform_source
+        platform_source_flag = " --source '" + platform_source + "'"
         platform_source_deps = [
             platform_source + "/" + manifest
             for manifest in [
@@ -1210,7 +1225,7 @@ def setup(cfg):
         # editing would queue one build after another. `tilt trigger
         # mfe-authoring` builds when an edit should reach the bundle.
         if authoring_source:
-            authoring_source_flag = " --mfe-source " + authoring_source
+            authoring_source_flag = " --mfe-source '" + authoring_source + "'"
             authoring_source_deps = [
                 authoring_source + "/package.json",
                 authoring_source + "/package-lock.json",
@@ -1246,10 +1261,12 @@ def setup(cfg):
                 " -f " + local_dev + "/Dockerfile.mfe-legacy " + authoring_ctx + " && " +
                 push_and_prune
             ),
-            # The upstream source is cloned inside dagger, so there is nothing
-            # local to watch for it. Dagger caches that clone by its arguments,
-            # so a trigger rebuilds from the cached checkout; new upstream
-            # commits arrive once the engine's cache drops it.
+            # Without --authoring-source the upstream source is cloned inside
+            # dagger, so nothing of it is watched here; with it, only the
+            # checkout's package manifests are (see authoring_source_deps).
+            # Dagger caches that clone by its arguments, so a trigger rebuilds
+            # from the cached checkout; new upstream commits arrive once the
+            # engine's cache drops it.
             deps=[
                 legacy_slot_config,
                 local_dev + "/Dockerfile.mfe-legacy",
