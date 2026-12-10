@@ -815,6 +815,7 @@ def start(
     deployment_name: str | None = None,
     settings_namespace: str | None = None,
     mfe_hot_reload: bool = False,
+    platform_source: str | None = None,
     stream: bool = False,
 ) -> None:
     """Start the dev environment (``tilt up``).
@@ -831,6 +832,10 @@ def start(
         Django settings namespace for the assets/i18n modules.
     mfe_hot_reload
         Also start the ``watch_site`` hot-reload dev servers for the MFEs.
+    platform_source
+        Build the platform image from this edx-platform checkout (a git
+        worktree works) instead of the ``build_manifest.yaml`` cell's
+        ``platform_repo``/``platform_branch``.
     stream
         Stream Tilt logs to the terminal instead of only the web UI.
     """
@@ -869,6 +874,8 @@ def start(
         tilt_args += ["--settings-namespace", settings_namespace]
     if mfe_hot_reload:
         tilt_args += ["--mfe-hot-reload"]
+    if platform_source is not None:
+        tilt_args += ["--platform-source", str(Path(platform_source).resolve())]
 
     cmd = ["tilt", "up", "--file", str(_paths.tiltfile())]
     if stream:

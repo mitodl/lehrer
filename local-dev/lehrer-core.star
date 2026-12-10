@@ -297,6 +297,7 @@ def setup(cfg):
     release_name = take("release_name")
     deploy_name = take("deploy_name")
     settings_ns = take("settings_ns")
+    platform_source = take("platform_source")
     notes_repo = take("notes_repo")
     helm_override_dir = take("helm_override_dir")
     local_dev = take("local_dev_dir")
@@ -334,6 +335,18 @@ def setup(cfg):
         dep_cfg = deploy_config.rstrip("/")
     else:
         dep_cfg = (local_dev + "/" + deploy_config).rstrip("/")
+
+    # A local edx-platform checkout to build from instead of the cell's
+    # platform_repo/platform_branch. Relative paths resolve like
+    # deploy_config's.
+    if platform_source and not platform_source.startswith("/"):
+        platform_source = local_dev + "/" + platform_source
+    platform_source = platform_source.rstrip("/")
+    if platform_source and not os.path.exists(platform_source + "/manage.py"):
+        fail(
+            "--platform-source " + platform_source + " has no manage.py. " +
+            "Point it at the root of an edx-platform checkout."
+        )
 
     # Images are built and referenced (here and in the static manifests) by bare
     # name, e.g. "openedx-platform", and Tilt prepends the registry. A registry
@@ -578,6 +591,31 @@ def setup(cfg):
         run("kill -HUP 1"),
     ]
 
+    # With --platform-source, only the checkout's dependency manifests are
+    # deps, so moving a pin (uv.lock, package-lock.json) rebuilds the image.
+    # The rest of the tree is not watched: the checkout is the root of the
+    # build's dependency chain, so any edit to it re-runs the dependency
+    # install, asset compilation and export, the same ~30 minute build a
+    # build_manifest.yaml bump costs. `tilt trigger` forces that build when
+    # an edit should reach the image.
+    platform_source_flag = ""
+    platform_source_deps = []
+    if platform_source:
+        platform_source_flag = " --source " + platform_source
+        platform_source_deps = [
+            platform_source + "/" + manifest
+            for manifest in [
+                "pyproject.toml",
+                "uv.lock",
+                "setup.py",
+                "requirements/edx/base.txt",
+                "requirements/edx/assets.txt",
+                "package.json",
+                "package-lock.json",
+            ]
+            if os.path.exists(platform_source + "/" + manifest)
+        ]
+
     custom_build(
         ref=platform_image,
         command=(
@@ -594,6 +632,7 @@ def setup(cfg):
             " --settings-namespace " + settings_ns +
             " --build-manifest " + dep_cfg + "/build_manifest.yaml" +
             " --custom-settings " + dep_cfg + "/settings" +
+            platform_source_flag +
             " export --path $tmp && " +
             "loaded=$(docker load -i $tmp | awk '{print $NF}') && " +
             "docker tag $loaded $EXPECTED_REF && " +
@@ -604,7 +643,7 @@ def setup(cfg):
             dep_cfg + "/settings",
             lehrer_base,
             lehrer_bootstrap,
-        ],
+        ] + platform_source_deps,
         skips_local_docker=True,
         live_update=platform_live_update,
         dir=lehrer_root,

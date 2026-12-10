@@ -11,11 +11,11 @@ import re
 import shlex
 import urllib.request
 from dataclasses import dataclass, field
-from typing import TypeVar, cast
+from typing import Annotated, TypeVar, cast
 
 import dagger
 import yaml
-from dagger import dag, function, object_type
+from dagger import Ignore, dag, function, object_type
 
 from lehrer.core.build_manifest import AQUEDUCT_DISTRIBUTION, BuildManifest, Cell
 from lehrer.core.pip_compile_bridge import python_deps_install_script
@@ -669,6 +669,19 @@ def _deployment_overrides_reapply(release_name: str, deployment_name: str) -> li
         "-r",
         f"/root/pip_package_overrides/{release_name}/{deployment_name}.txt",
     ]
+
+
+# Paths in a local edx-platform checkout that build_platform's ``source``
+# leaves out. The build installs into /openedx/venv and runs
+# `npm clean-install`, so none of these is read.
+PLATFORM_SOURCE_IGNORE = [
+    ".git",
+    ".venv",
+    "node_modules",
+    "*.egg-info",
+    "**/__pycache__",
+    "**/*.pyc",
+]
 
 
 @object_type
@@ -1891,7 +1904,9 @@ class OpenedxPlatform:
         pip_package_lists: dagger.Directory | None = None,
         pip_package_overrides: dagger.Directory | None = None,
         translations_repo: str | None = None,
-        source: dagger.Directory | None = None,
+        source: Annotated[
+            dagger.Directory | None, Ignore(PLATFORM_SOURCE_IGNORE)
+        ] = None,
         platform_repo: str | None = None,
         platform_branch: str | None = None,
         theme_source: dagger.Directory | None = None,
@@ -1932,7 +1947,11 @@ class OpenedxPlatform:
                 ``"openedx/openedx-translations"`` — the upstream community
                 repo).  Pass your deployment's own translations repo if you
                 maintain separate translations.
-            source: Local edx-platform source (optional)
+            source: Local edx-platform checkout (optional). Loaded without the paths in
+                ``PLATFORM_SOURCE_IGNORE``: its ``.git`` is not needed by the
+                build (in a git worktree it is a file naming a host path), and
+                the host's venv, node_modules and bytecode would only be
+                uploaded and copied into the image.
             platform_repo: Git repo URL (used if source not provided)
             platform_branch: Git branch (used if source not provided)
             theme_source: Local theme source (optional)

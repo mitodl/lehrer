@@ -368,6 +368,34 @@ started them. A finished Job's pod cannot be live-updated, and Tilt answers that
 by rebuilding the image for that resource, which would turn every settings edit
 back into a full build.
 
+#### Building from a local edx-platform checkout
+
+The platform image is normally built from the `platform_repo` and
+`platform_branch` of the selected `build_manifest.yaml` cell. To run a branch
+you have checked out instead, point `--platform-source` at it:
+
+```bash
+lehrer dev start --platform-source ~/code/edx-platform
+```
+
+The cell still supplies everything else (the deployment's package lists and
+overrides, Python and Node versions, translations, theme), so pick the cell
+whose release the checkout is closest to. A git worktree works: the build
+leaves out the checkout's `.git`, which it never reads, along with `.venv`,
+`node_modules`, `*.egg-info` and bytecode (`PLATFORM_SOURCE_IGNORE` in
+`src/lehrer/core/platform.py`).
+
+Tilt watches only the checkout's dependency manifests (`pyproject.toml`,
+`uv.lock`, `setup.py`, `requirements/edx/{base,assets}.txt`, `package.json`,
+`package-lock.json`), so moving a pin rebuilds the image. Other edits do not:
+the checkout is the first input of the build, so any change to it re-runs the
+dependency install and asset compilation, a full build. Force one when an edit
+should reach the pods:
+
+```bash
+tilt trigger cms
+```
+
 #### Database collation
 
 Every schema is created as `utf8mb4` / `utf8mb4_unicode_ci`, pinned explicitly in

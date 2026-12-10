@@ -2001,3 +2001,50 @@ class TestToolVersions:
     ) -> None:
         self._check(monkeypatch, {**_CURRENT_TOOL_OUTPUT, "tilt": "dev build"})
         assert "UNKNOWN: tilt" in capsys.readouterr().out
+
+
+class TestPlatformSource:
+    """``lehrer dev start --platform-source`` builds the image from a checkout."""
+
+    STAR = _paths.local_dev_dir() / "lehrer-core.star"
+
+    def _tilt_args(self, monkeypatch: pytest.MonkeyPatch, **kwargs: Any) -> list[str]:
+        ran: list[tuple[str, ...]] = []
+        for warning in (
+            "_warn_on_stale_mariadb_secret_ref",
+            "_warn_on_uncollated_edxapp_database",
+            "_warn_on_stale_loadbalancer_ports",
+        ):
+            monkeypatch.setattr(local_dev, warning, lambda: None)
+        monkeypatch.setattr(local_dev, "_cluster_state", lambda: "absent")
+        monkeypatch.setattr(local_dev, "run", lambda *a, **k: ran.append(a))
+        local_dev.start(**kwargs)
+        (tilt_up,) = ran
+        return list(tilt_up[tilt_up.index("--") + 1 :]) if "--" in tilt_up else []
+
+    def test_a_relative_checkout_reaches_tilt_as_an_absolute_path(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # Tilt resolves a relative path against its own cwd, not the caller's.
+        (tmp_path / "edx-platform").mkdir()
+        monkeypatch.chdir(tmp_path)
+        args = self._tilt_args(monkeypatch, platform_source="edx-platform")
+        assert args == ["--platform-source", str(tmp_path / "edx-platform")]
+
+    def test_omitted_leaves_the_cell_repo_in_charge(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert "--platform-source" not in self._tilt_args(monkeypatch)
+
+    def test_the_platform_build_passes_the_checkout_as_source(self) -> None:
+        star = self.STAR.read_text()
+        build = star.split("ref=platform_image,", 1)[1].split("custom_build(", 1)[0]
+        assert "platform_source_flag +" in build
+        assert 'platform_source_flag = " --source " + platform_source' in star
+
+    def test_only_dependency_manifests_of_the_checkout_are_watched(self) -> None:
+        # Watching the whole tree would turn every edit into a full build.
+        star = self.STAR.read_text()
+        build = star.split("ref=platform_image,", 1)[1].split("custom_build(", 1)[0]
+        assert "] + platform_source_deps," in build
+        assert "platform_source," not in build

@@ -6,6 +6,7 @@
 #   lehrer dev setup     # create the k3d cluster + bootstrap secrets (once)
 #   lehrer dev start     # tilt up (this file)
 #   lehrer dev start --deployment-config ../deployments/mit-ol --deployment-name mitxonline --mfe-hot-reload
+#   lehrer dev start --platform-source ~/code/edx-platform   # build from a local checkout
 #   lehrer dev stop      # tilt down
 #
 # It can still be invoked directly for debugging:
@@ -36,6 +37,11 @@ config.define_bool(
     "mfe-hot-reload",
     usage="Also start watch_site hot-reload dev servers for MFEs (default: false)",
 )
+config.define_string(
+    "platform-source",
+    usage="Build the platform image from this edx-platform checkout instead of the " +
+          "build_manifest.yaml cell's platform_repo/platform_branch (default: the cell's)",
+)
 
 cfg = config.parse()
 
@@ -63,4 +69,5 @@ setup({
     "release_name":    cfg.get("release-name") or "master",
     "deploy_name":     cfg.get("deployment-name") or "generic",
     "settings_ns":     cfg.get("settings-namespace") or "generic",
+    "platform_source": cfg.get("platform-source") or "",
 })
