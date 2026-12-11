@@ -285,6 +285,11 @@ def setup(cfg):
             fail("setup() needs cfg key " + key + "." + skew)
         return unread.pop(key)
 
+    # For a key added after ol-infrastructure's composed Tiltfile started
+    # calling setup(): requiring it would fail that caller until it passes one.
+    def take_optional(key, default):
+        return unread.pop(key, default)
+
     deploy_config = take("deploy_config")
     registry = take("registry")
     registry_k8s = take("registry_k8s")
@@ -304,6 +309,8 @@ def setup(cfg):
     manage_secrets = take("manage_secrets")
     config_override_paths = take("config_override_paths")
     config_override_extra_hash_input = take("config_override_extra_hash_input")
+    # "" builds the cell's pinned plugins.
+    plugin_source = take_optional("plugin_source", "")
 
     if unread:
         fail(
@@ -578,6 +585,19 @@ def setup(cfg):
         run("kill -HUP 1"),
     ]
 
+    platform_deps = [
+        dep_cfg + "/build_manifest.yaml",
+        dep_cfg + "/settings",
+        lehrer_base,
+        lehrer_bootstrap,
+    ]
+    plugin_source_arg = ""
+    if plugin_source:
+        # An edit to a plugin rebuilds the image, which reinstalls it from the
+        # checkout. Only src/: the build reads nothing else from it.
+        plugin_source_arg = " --plugin-source " + plugin_source
+        platform_deps.append(plugin_source + "/src")
+
     custom_build(
         ref=platform_image,
         command=(
@@ -594,17 +614,13 @@ def setup(cfg):
             " --settings-namespace " + settings_ns +
             " --build-manifest " + dep_cfg + "/build_manifest.yaml" +
             " --custom-settings " + dep_cfg + "/settings" +
+            plugin_source_arg +
             " export --path $tmp && " +
             "loaded=$(docker load -i $tmp | awk '{print $NF}') && " +
             "docker tag $loaded $EXPECTED_REF && " +
             push_and_prune
         ),
-        deps=[
-            dep_cfg + "/build_manifest.yaml",
-            dep_cfg + "/settings",
-            lehrer_base,
-            lehrer_bootstrap,
-        ],
+        deps=platform_deps,
         skips_local_docker=True,
         live_update=platform_live_update,
         dir=lehrer_root,

@@ -160,6 +160,23 @@ If a name does not resolve, either map it to `127.0.0.1` in `/etc/hosts` or
 point `dev-hosts.json` at a name that does. A deployment whose production LMS is
 `learn.mit.edu` may prefer a subdomain of it so local dev mirrors production.
 
+To run plugins from a local checkout instead of their pinned releases, point
+`--plugin-source` at a plugin monorepo laid out one package per
+`src/<dir>/pyproject.toml` (open-edx-plugins is):
+
+```bash
+lehrer dev start --deployment-config ./deployments/mit-ol \
+  --deployment-name mitxonline --plugin-source ../open-edx-plugins
+```
+
+Every package the cell pins that the checkout also holds is installed editable
+from it, and the build log names each one it replaced. The rest of the checkout
+is left out, so a plugin the deployment does not run is not registered by
+accident, and a checkout holding none of the cell's packages fails the build.
+Only `src/` is copied into the image, minus `.env` files, virtualenvs and build
+output. An edit under `src/` rebuilds the platform image; it is not synced
+into the running pods yet.
+
 Secret values are read from the environment (`MYSQL_ROOT_PASSWORD`,
 `DJANGO_SECRET_KEY`, `MONGO_PASSWORD`, `PROVISION_SUPERUSER_PASSWORD`, ...) and
 fall back to safe local-dev defaults. They all land in the `openedx-secrets`
@@ -912,6 +929,8 @@ Use directory/file mounting for local sources:
 
 - Pass `--source` for a local edx-platform checkout
 - Pass `--theme-source` for a local theme directory
+- Pass `--plugin-source` for a local plugin monorepo, installed editable in
+  place of the cell's pinned plugins of the same name
 - Pass `--pip-package-lists`, `--pip-package-overrides`, `--custom-settings` as directories
 
 Use `lehrer build platform` (or `dagger call platform build-platform`) for a
