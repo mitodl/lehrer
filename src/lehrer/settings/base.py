@@ -395,7 +395,8 @@ def apply_production_settings(module_name: str, service: Literal["lms", "cms"]) 
     ``BROKER_URL`` is built with quoted credentials (``_derive_broker_url``);
     ``SPECTACULAR_SETTINGS`` servers come from ``spectacular_with_servers``;
     ``SEARCH_ENGINE`` keeps a configured engine on every release, as master
-    does.
+    does; ``EDX_PLATFORM_REVISION`` is a model field like any other (an env
+    var), not read from a ``REVISION_CFG`` YAML file.
 
     :param module_name: The entry module's ``__name__``.
     :param service: Which ``production.py`` to reproduce.
@@ -453,7 +454,6 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
     """production.py's post-YAML processing, up to its ``derive_settings`` call."""
     import datetime  # noqa: PLC0415
 
-    import yaml  # noqa: PLC0415
     from openedx.core.lib.logsettings import get_logger_config  # type: ignore[import-not-found]  # noqa: PLC0415
     from path import Path as path  # type: ignore[import-not-found]  # noqa: N813, PLC0415
     from xmodule.modulestore.modulestore_settings import (  # type: ignore[import-not-found]  # noqa: PLC0415
@@ -461,16 +461,6 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
     )
 
     lms = service == "lms"
-
-    # The edxapp image sets REVISION_CFG without shipping the file;
-    # production.py ignores any failure to read it, so a missing file leaves
-    # the revision alone.
-    revision_file = Path(os.environ.get("REVISION_CFG", ""))
-    if revision_file.is_file():
-        revision = yaml.safe_load(revision_file.read_text())
-        settings["EDX_PLATFORM_REVISION"] = revision.get(
-            "EDX_PLATFORM_REVISION", settings["EDX_PLATFORM_REVISION"]
-        )
 
     settings["BROKER_POOL_LIMIT"] = 0
     settings["BROKER_CONNECTION_TIMEOUT"] = 1
@@ -485,6 +475,10 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
     if settings["STATIC_ROOT_BASE"]:
         root = path(settings["STATIC_ROOT_BASE"])
         settings["STATIC_ROOT"] = root if lms else root / "studio"
+    # Master's LMS production.py sets this default before its YAML load (it
+    # moved out of lms/envs/common.py, where verawood still binds the same path).
+    if lms and "DATA_DIR" not in tokens:
+        settings["DATA_DIR"] = "/edx/var/edxapp/data"
     settings["DATA_DIR"] = path(settings["DATA_DIR"])
 
     if lms:
