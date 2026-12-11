@@ -11,11 +11,11 @@ import re
 import shlex
 import urllib.request
 from dataclasses import dataclass, field
-from typing import TypeVar, cast
+from typing import Annotated, TypeVar, cast
 
 import dagger
 import yaml
-from dagger import dag, function, object_type
+from dagger import Ignore, dag, function, object_type
 
 from lehrer.core.build_manifest import AQUEDUCT_DISTRIBUTION, BuildManifest, Cell
 from lehrer.core.pip_compile_bridge import python_deps_install_script
@@ -23,6 +23,7 @@ from lehrer.core.plugin_imports import declares_distribution, plugin_distributio
 from lehrer.core.plugin_sources import (
     PLUGIN_SOURCE_EXCLUDE,
     PLUGIN_SOURCE_GLOB,
+    PLUGIN_SOURCE_IGNORE,
     PLUGIN_SOURCE_PACKAGES_DIR,
     PLUGIN_SOURCE_PATH,
     editable_overrides,
@@ -1905,7 +1906,9 @@ class OpenedxPlatform:
         theme_source: dagger.Directory | None = None,
         theme_repo: str | None = None,
         theme_branch: str | None = None,
-        plugin_source: dagger.Directory | None = None,
+        plugin_source: Annotated[
+            dagger.Directory | None, Ignore(PLUGIN_SOURCE_IGNORE)
+        ] = None,
         python_version: str | None = None,
         node_version: str | None = None,
         locale_version: str = "master",
@@ -2241,26 +2244,25 @@ class OpenedxPlatform:
         editable_args: list[str] = []
         for _, directory in overrides:
             editable_args += ["-e", f"{PLUGIN_SOURCE_PATH}/{directory}"]
-        # Not --no-deps: a checkout ahead of the pinned release may need a
-        # dependency the pin did not, and uv only adds or moves what the
-        # plugin's own requirements ask for.
-        return (
-            container.with_directory(
-                f"{PLUGIN_SOURCE_PATH}/{PLUGIN_SOURCE_PACKAGES_DIR}",
-                plugin_source.directory(PLUGIN_SOURCE_PACKAGES_DIR),
-                exclude=PLUGIN_SOURCE_EXCLUDE,
-            )
-            .with_exec(
-                [
-                    "echo",
-                    "plugin-source replaces the pinned "
-                    + ", ".join(dist for dist, _ in overrides)
-                    + " with editable installs from "
-                    + PLUGIN_SOURCE_PATH,
-                ]
-            )
-            .with_exec(["uv", "pip", "install", *editable_args])
+        # Printed here rather than echoed in the container, where a cached
+        # step would show nothing on a later build that still overrides them.
+        print(  # noqa: T201
+            "plugin-source replaces the pinned "
+            + ", ".join(dist for dist, _ in overrides)
+            + f" with editable installs from {PLUGIN_SOURCE_PATH}"
         )
+        # --no-sources: a member's `{ workspace = true }` source (e.g. one
+        # plugin depending on a sibling) names a workspace root that is not
+        # copied, and uv refuses to resolve it. Without sources, the sibling
+        # is an ordinary requirement, met by the cell's own pin, or by the
+        # checkout when the cell pins it too, so no unpinned sibling is pulled
+        # in editable. Not --no-deps: a checkout ahead of the pinned release
+        # may need a dependency the pin did not.
+        return container.with_directory(
+            f"{PLUGIN_SOURCE_PATH}/{PLUGIN_SOURCE_PACKAGES_DIR}",
+            plugin_source.directory(PLUGIN_SOURCE_PACKAGES_DIR),
+            exclude=PLUGIN_SOURCE_EXCLUDE,
+        ).with_exec(["uv", "pip", "install", "--no-sources", *editable_args])
 
     def _verify_boot(
         self, container: dagger.Container, *, uses_aqueduct: bool

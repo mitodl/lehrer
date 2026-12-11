@@ -592,11 +592,21 @@ def setup(cfg):
         lehrer_bootstrap,
     ]
     plugin_source_arg = ""
+    platform_ignore = []
     if plugin_source:
         # An edit to a plugin rebuilds the image, which reinstalls it from the
         # checkout. Only src/: the build reads nothing else from it.
         plugin_source_arg = " --plugin-source " + plugin_source
         platform_deps.append(plugin_source + "/src")
+        # What running a plugin's tests or tooling writes under src/. The
+        # build leaves it out of the image too, so it should not rebuild one.
+        platform_ignore = [
+            plugin_source + "/src/**/" + name
+            for name in [
+                "__pycache__", "*.egg-info", ".pytest_cache", ".mypy_cache",
+                ".ruff_cache", ".tox", ".venv", "node_modules", "dist", ".env",
+            ]
+        ]
 
     custom_build(
         ref=platform_image,
@@ -621,6 +631,7 @@ def setup(cfg):
             push_and_prune
         ),
         deps=platform_deps,
+        ignore=platform_ignore,
         skips_local_docker=True,
         live_update=platform_live_update,
         dir=lehrer_root,

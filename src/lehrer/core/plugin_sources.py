@@ -41,6 +41,10 @@ PLUGIN_SOURCE_EXCLUDE = [
     "**/dist",
 ]
 
+# Applied when the CLI uploads the checkout to the Dagger engine, so nothing
+# outside src/ (a root .venv, .git, a .env) leaves the machine at all.
+PLUGIN_SOURCE_IGNORE = ["*", f"!{PLUGIN_SOURCE_PACKAGES_DIR}", *PLUGIN_SOURCE_EXCLUDE]
+
 
 def project_name(pyproject_text: str) -> str:
     """Return ``[project].name`` from a ``pyproject.toml``.
