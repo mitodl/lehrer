@@ -179,7 +179,9 @@ as it is and only the plugins' code changes, so a plugin change that needs a
 new dependency raises an ImportError until the cell pins it (the build's boot
 check catches that for code Django imports at startup). An edit
 under `src/` rebuilds the platform image; it is not synced into the running
-pods yet.
+pods yet. Only the platform build takes `--plugin-source`: `lehrer build
+check`, `build test` and `build test-report` still install the cell's pinned
+releases.
 
 `--plugin-source` reads a directory on your machine, so it cannot build an
 image somewhere else (CI, or a QA deploy) from an unreleased plugin. For that,
