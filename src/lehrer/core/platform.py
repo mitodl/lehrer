@@ -2258,8 +2258,8 @@ class OpenedxPlatform:
         # the cell's overridden lxml==6.2.1, built from source, back to a 5.3.2
         # wheel, and xmlsec then failed every Django boot with a libxml2
         # mismatch. It would also reinstall anything in packages_to_remove a
-        # plugin depends on. A checkout that needs a new dependency fails the
-        # boot check instead; add the dependency to the cell.
+        # plugin depends on. A checkout that needs a new dependency raises an
+        # ImportError instead; add the dependency to the cell.
         # --no-sources: a member's `{ workspace = true }` source (one plugin
         # depending on a sibling) names a workspace root that is not copied,
         # and uv refuses to build the member's metadata, even with --no-deps.

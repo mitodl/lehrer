@@ -176,7 +176,8 @@ accident, and a checkout holding none of the cell's packages fails the build.
 Only `src/` is copied into the image, minus `.env` files, virtualenvs and build
 output. Dependencies are not re-resolved: the cell's pinned environment stays
 as it is and only the plugins' code changes, so a plugin change that needs a
-new dependency fails the build's boot check until the cell pins it. An edit
+new dependency raises an ImportError until the cell pins it (the build's boot
+check catches that for code Django imports at startup). An edit
 under `src/` rebuilds the platform image; it is not synced into the running
 pods yet.
 
