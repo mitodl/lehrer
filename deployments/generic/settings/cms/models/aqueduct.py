@@ -810,6 +810,13 @@ class AqueductSettings(BaseSettings):
             "ENUM_NAME_OVERRIDES": {
                 "ContentTypeEnum": ["video/mp4", "video/webm", "video/ogg"],
                 "VideoUploadContentTypeEnum": "cms.djangoapps.contentstore.rest_api.v1.serializers.video_uploads.SUPPORTED_UPLOAD_CONTENT_TYPES",  # noqa: E501
+                "CourseOptimizerStatusEnum": "cms.djangoapps.contentstore.rest_api.v1.course_optimizer_service.RUN_STATES",  # noqa: E501
+                "CourseOptimizerLinkTypeEnum": [
+                    "course_content",
+                    "course_updates",
+                    "handouts",
+                    "custom_pages",
+                ],
             },
             "SWAGGER_UI_DIST": "SIDECAR",
             "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
@@ -2780,10 +2787,6 @@ class AqueductSettings(BaseSettings):
     USE_EXTRACTED_ANNOTATABLE_BLOCK: bool = Field(
         default=True,
         description=".. toggle_name: USE_EXTRACTED_ANNOTATABLE_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted annotatable XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
-    USE_EXTRACTED_PROBLEM_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_PROBLEM_BLOCK\n.. toggle_default: False\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted Problem XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_warning: Not production-ready until relevant subtask https://github.com/openedx/edx-platform/issues/34827 is done.\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
     )
     USE_I18N: bool = Field(default=True)
     USE_TZ: bool = Field(default=True)
