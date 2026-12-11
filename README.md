@@ -194,7 +194,10 @@ cell's `packages` in `build_manifest.yaml` with a `git+` requirement:
 
 Keep `#subdirectory=`: without it pip builds the repository root, which in a
 monorepo is not the package you changed. Do not merge that line, since it pins
-the deployment to a personal branch.
+the deployment to a personal branch. The two do not combine: `--plugin-source`
+only replaces requirement lines that start with the package's name, not `git+`
+or URL lines, so a plugin on a `git+` line stays on that branch. Restore the
+pinned line before building with `--plugin-source`.
 
 Secret values are read from the environment (`MYSQL_ROOT_PASSWORD`,
 `DJANGO_SECRET_KEY`, `MONGO_PASSWORD`, `PROVISION_SUPERUSER_PASSWORD`, ...) and
