@@ -1224,36 +1224,35 @@ class TestCorruptTableScanReportsFailure:
 class TestSetupContract:
     """The Tiltfile and lehrer-core.star must agree on setup()'s key set.
 
-    setup() fails on a key it is missing and on one it does not read, so a
-    mismatch in either direction stops the standalone stack the moment Tilt
-    loads.
+    setup() fails on a required key it is missing and on any key it does not
+    read, so a mismatch in either direction stops the standalone stack the
+    moment Tilt loads. A ``take_optional`` key may be left out.
     """
 
     @staticmethod
-    def _key_sets() -> tuple[set[str], set[str]]:
+    def _key_sets() -> tuple[set[str], set[str], set[str]]:
         local_dev_dir = _paths.local_dev_dir()
         passed = set(
             re.findall(
                 r'^\s*"([a-z_]+)":', (local_dev_dir / "Tiltfile").read_text(), re.M
             )
         )
-        read = set(
-            re.findall(
-                r'take\("([a-z_]+)"\)', (local_dev_dir / "lehrer-core.star").read_text()
-            )
-        )
-        return passed, read
+        core = (local_dev_dir / "lehrer-core.star").read_text()
+        required = set(re.findall(r'\btake\("([a-z_]+)"\)', core))
+        optional = set(re.findall(r'\btake_optional\("([a-z_]+)"', core))
+        return passed, required, optional
 
     def test_tiltfile_passes_no_keys_lehrer_core_ignores(self) -> None:
-        passed, read = self._key_sets()
+        passed, required, optional = self._key_sets()
         assert passed, "no setup() keys parsed out of the Tiltfile"
-        assert passed - read == set(), f"dead setup() keys: {sorted(passed - read)}"
+        dead = passed - required - optional
+        assert dead == set(), f"dead setup() keys: {sorted(dead)}"
 
     def test_tiltfile_passes_every_key_lehrer_core_reads(self) -> None:
-        passed, read = self._key_sets()
-        assert read, "no take(...) reads parsed out of lehrer-core.star"
-        assert read - passed == set(), (
-            f"setup() keys read but never passed: {sorted(read - passed)}"
+        passed, required, _ = self._key_sets()
+        assert required, "no take(...) reads parsed out of lehrer-core.star"
+        assert required - passed == set(), (
+            f"setup() keys read but never passed: {sorted(required - passed)}"
         )
 
 
@@ -2001,3 +2000,31 @@ class TestToolVersions:
     ) -> None:
         self._check(monkeypatch, {**_CURRENT_TOOL_OUTPUT, "tilt": "dev build"})
         assert "UNKNOWN: tilt" in capsys.readouterr().out
+
+
+class TestStartPluginSource:
+    def _tilt_cmd(self, monkeypatch: pytest.MonkeyPatch, **kwargs: Any) -> list[str]:
+        calls: list[tuple[str, ...]] = []
+        for name in (
+            "_warn_on_stale_mariadb_secret_ref",
+            "_warn_on_uncollated_edxapp_database",
+            "_warn_on_stale_loadbalancer_ports",
+        ):
+            monkeypatch.setattr(local_dev, name, lambda: None)
+        monkeypatch.setattr(local_dev, "_cluster_state", lambda: "absent")
+        monkeypatch.setattr(local_dev, "run", lambda *a, **k: calls.append(a))
+        local_dev.start(**kwargs)
+        (cmd,) = calls
+        return list(cmd)
+
+    def test_passes_an_absolute_plugin_source_to_tilt(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        cmd = self._tilt_cmd(monkeypatch, plugin_source="plugins")
+        assert cmd[cmd.index("--plugin-source") + 1] == str(tmp_path / "plugins")
+
+    def test_omits_plugin_source_by_default(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert "--plugin-source" not in self._tilt_cmd(monkeypatch)

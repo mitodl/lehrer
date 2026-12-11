@@ -20,6 +20,14 @@ from dagger import dag, function, object_type
 from lehrer.core.build_manifest import AQUEDUCT_DISTRIBUTION, BuildManifest, Cell
 from lehrer.core.pip_compile_bridge import python_deps_install_script
 from lehrer.core.plugin_imports import declares_distribution, plugin_distributions
+from lehrer.core.plugin_sources import (
+    PLUGIN_SOURCE_EXCLUDE,
+    PLUGIN_SOURCE_GLOB,
+    PLUGIN_SOURCE_PACKAGES_DIR,
+    PLUGIN_SOURCE_PATH,
+    editable_overrides,
+    project_name,
+)
 from lehrer.core.plugin_tests import (
     REPORT_TOOL_DIR,
     REPORTS_DIR,
@@ -1897,6 +1905,10 @@ class OpenedxPlatform:
         theme_source: dagger.Directory | None = None,
         theme_repo: str | None = None,
         theme_branch: str | None = None,
+        # No dagger.Ignore here: engine v0.21.12 applies it to the argument
+        # even when it is omitted and fails every call without
+        # --plugin-source ("must be of type Directory ... but type is <nil>").
+        plugin_source: dagger.Directory | None = None,
         python_version: str | None = None,
         node_version: str | None = None,
         locale_version: str = "master",
@@ -1938,6 +1950,14 @@ class OpenedxPlatform:
             theme_source: Local theme source (optional)
             theme_repo: Theme git repo URL (optional)
             theme_branch: Theme git branch (optional)
+            plugin_source: Local plugin monorepo checkout, one package per
+                ``src/<dir>/pyproject.toml`` (optional). Each package the cell
+                already installs is replaced by an editable install of the
+                checkout, kept in the image at ``/openedx/plugin-source``; the
+                build log names every package replaced. Packages the cell does
+                not install are left out, and a checkout matching none fails
+                the build. Dependencies are not re-resolved, so the cell's
+                environment is otherwise unchanged.
             python_version: Python version (default: 3.12 for master, 3.11 for others)
             node_version: Node.js version (default: 20.18.0)
             locale_version: openedx-i18n version (default: master, repo is archived)
@@ -2077,6 +2097,24 @@ class OpenedxPlatform:
             include_dev_dependencies=include_dev_dependencies,
         )
 
+        # The effective requirement files (the ones install_deps read, which
+        # explicit --pip-package-* directories override the manifest cell
+        # with), not the cell, so what follows matches what was installed.
+        requirement_lines: list[str] = []
+        if plugin_source is not None or verify_boot:
+            list_txt = await pip_package_lists.file(
+                f"{release_name}/{deployment_name}.txt"
+            ).contents()
+            override_txt = await pip_package_overrides.file(
+                f"{release_name}/{deployment_name}.txt"
+            ).contents()
+            requirement_lines = [*list_txt.splitlines(), *override_txt.splitlines()]
+
+        if plugin_source is not None:
+            deps = await self._install_plugin_source(
+                deps, plugin_source, requirement_lines, packages_to_remove
+            )
+
         # ── Clean base ────────────────────────────────────────────────────────
         # Start fresh (equivalent to a multi-stage build's clean base layer).
         # Copy only the built artefacts; npm/uv/pip caches are left behind.
@@ -2100,6 +2138,11 @@ class OpenedxPlatform:
             # install_deps() for what that silently undoes.
             .with_env_variable("UV_NO_SYNC", "1")
         )
+        if plugin_source is not None:
+            # The editable installs in the venv point here.
+            container = container.with_directory(
+                PLUGIN_SOURCE_PATH, deps.directory(PLUGIN_SOURCE_PATH)
+            )
 
         # Locales run on the clean base (not the deps chain)
         if include_locales:
@@ -2166,26 +2209,69 @@ class OpenedxPlatform:
         # Opt-out (`--verify-boot=false`) exists for iterating on the earlier
         # stages, not for shipping.
         if verify_boot:
-            # Decide from the effective requirement files (the ones install_deps
-            # read, which explicit --pip-package-* directories override the
-            # manifest cell with), not the cell, so the settings module checked
-            # matches what was actually installed.
-            list_txt = await pip_package_lists.file(
-                f"{release_name}/{deployment_name}.txt"
-            ).contents()
-            override_txt = await pip_package_overrides.file(
-                f"{release_name}/{deployment_name}.txt"
-            ).contents()
             container = self._verify_boot(
                 container,
                 uses_aqueduct=declares_distribution(
-                    [*list_txt.splitlines(), *override_txt.splitlines()],
-                    AQUEDUCT_DISTRIBUTION,
-                    packages_to_remove,
+                    requirement_lines, AQUEDUCT_DISTRIBUTION, packages_to_remove
                 ),
             )
 
         return container
+
+    async def _install_plugin_source(
+        self,
+        container: dagger.Container,
+        plugin_source: dagger.Directory,
+        requirement_lines: list[str],
+        packages_to_remove: list[str],
+    ) -> dagger.Container:
+        """Replace the cell's pinned plugins with editable installs of a checkout.
+
+        :param container: The deps chain, after :meth:`install_deps`.
+        :param plugin_source: The plugin monorepo checkout.
+        :param requirement_lines: The requirement lines install_deps read.
+        :param packages_to_remove: The cell's ``packages_to_remove``.
+        :returns: The container with the checkout at ``PLUGIN_SOURCE_PATH`` and
+            the matching packages installed editable from it.
+        :rtype: dagger.Container
+        """
+        source_packages = {}
+        for path in await plugin_source.glob(PLUGIN_SOURCE_GLOB):
+            pyproject = await plugin_source.file(path).contents()
+            source_packages[project_name(pyproject, path)] = path.removesuffix(
+                "/pyproject.toml"
+            )
+        overrides = editable_overrides(
+            requirement_lines, packages_to_remove, source_packages
+        )
+        editable_args: list[str] = []
+        for _, directory in overrides:
+            editable_args += ["-e", f"{PLUGIN_SOURCE_PATH}/{directory}"]
+        # Printed here rather than echoed in the container, where a cached
+        # step would show nothing on a later build that still overrides them.
+        print(  # noqa: T201
+            "plugin-source replaces the pinned "
+            + ", ".join(dist for dist, _ in overrides)
+            + f" with editable installs from {PLUGIN_SOURCE_PATH}"
+        )
+        # --no-deps: the cell's installed environment stays authoritative and
+        # only the plugins' code changes. Resolving the plugins' dependencies
+        # again undoes what install_deps forced on top of resolution: it took
+        # the cell's overridden lxml==6.2.1, built from source, back to a 5.3.2
+        # wheel, and xmlsec then failed every Django boot with a libxml2
+        # mismatch. It would also reinstall anything in packages_to_remove a
+        # plugin depends on. A checkout that needs a new dependency raises an
+        # ImportError instead; add the dependency to the cell.
+        # --no-sources: a member's `{ workspace = true }` source (one plugin
+        # depending on a sibling) names a workspace root that is not copied,
+        # and uv refuses to build the member's metadata, even with --no-deps.
+        return container.with_directory(
+            f"{PLUGIN_SOURCE_PATH}/{PLUGIN_SOURCE_PACKAGES_DIR}",
+            plugin_source.directory(PLUGIN_SOURCE_PACKAGES_DIR),
+            exclude=PLUGIN_SOURCE_EXCLUDE,
+        ).with_exec(
+            ["uv", "pip", "install", "--no-deps", "--no-sources", *editable_args]
+        )
 
     def _verify_boot(
         self, container: dagger.Container, *, uses_aqueduct: bool
