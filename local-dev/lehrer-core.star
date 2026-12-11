@@ -596,7 +596,12 @@ def setup(cfg):
     if plugin_source:
         # An edit to a plugin rebuilds the image, which reinstalls it from the
         # checkout. Only src/: the build reads nothing else from it.
-        plugin_source_arg = " --plugin-source " + plugin_source
+        # Tilt resolves a relative dep against the main Tiltfile's directory
+        # but the build command runs from lehrer_root, so both get the same
+        # absolute path. (Tilt's os.path.join appends an absolute second
+        # argument instead of returning it, so it cannot do this.)
+        plugin_source = os.path.abspath(plugin_source)
+        plugin_source_arg = " --plugin-source " + shlex.quote(plugin_source)
         platform_deps.append(plugin_source + "/src")
         # What running a plugin's tests or tooling writes under src/. The
         # build leaves it out of the image too, so it should not rebuild one.
