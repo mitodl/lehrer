@@ -177,6 +177,19 @@ Only `src/` is copied into the image, minus `.env` files, virtualenvs and build
 output. An edit under `src/` rebuilds the platform image; it is not synced
 into the running pods yet.
 
+`--plugin-source` reads a directory on your machine, so it cannot build an
+image somewhere else (CI, or a QA deploy) from an unreleased plugin. For that,
+push the plugin branch and temporarily replace the package's pinned line in the
+cell's `packages` in `build_manifest.yaml` with a `git+` requirement:
+
+```yaml
+- git+https://github.com/mitodl/open-edx-plugins@my-branch#subdirectory=src/ol_openedx_chat
+```
+
+Keep `#subdirectory=`: without it pip builds the repository root, which in a
+monorepo is not the package you changed. Do not merge that line, since it pins
+the deployment to a personal branch.
+
 Secret values are read from the environment (`MYSQL_ROOT_PASSWORD`,
 `DJANGO_SECRET_KEY`, `MONGO_PASSWORD`, `PROVISION_SUPERUSER_PASSWORD`, ...) and
 fall back to safe local-dev defaults. They all land in the `openedx-secrets`
