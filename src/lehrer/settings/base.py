@@ -84,11 +84,10 @@ from __future__ import annotations
 
 import ast
 import os
-import tempfile
 from collections.abc import Sequence
 from importlib.machinery import PathFinder, SourceFileLoader
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 from pydantic import Field, field_validator, model_validator
@@ -214,13 +213,14 @@ def _sorted_yaml_files(settings_dir: str) -> list[Path]:
     return nested if nested else sorted(base.glob("*.yaml"))
 
 
-def merge_jwt_signing_keys(merged: dict[str, Any], model: Any) -> None:
-    """Merge the JWT_*_SIGNING_JWK* scalars into the overlaid JWT_AUTH dict.
+def merge_jwt_signing_keys(settings: dict[str, Any], model: Any) -> None:
+    """Merge the JWT_*_SIGNING_JWK* scalars into the JWT_AUTH dict.
 
-    A ``configure_django_settings(post_configure=…)`` hook for every entry
-    module. edx-platform signs JWTs with ``JWT_AUTH["JWT_PRIVATE_SIGNING_JWK"]``
-    and fails the login outright when it is unset. A deployment that supplies
+    edx-platform signs JWTs with ``JWT_AUTH["JWT_PRIVATE_SIGNING_JWK"]`` and
+    fails the login outright when it is unset. A deployment that supplies
     JWT_AUTH through YAML sets neither scalar, so this leaves it alone.
+    ``apply_production_settings`` calls it once JWT_AUTH holds common.py's dict
+    with the YAML merged in.
     """
     keys = {
         name: getattr(model, name)
@@ -228,41 +228,7 @@ def merge_jwt_signing_keys(merged: dict[str, Any], model: Any) -> None:
         if getattr(model, name, "")
     }
     if keys:
-        merged["JWT_AUTH"] = {**merged["JWT_AUTH"], **keys}
-
-
-def ensure_celery_router_inputs(merged: dict[str, Any]) -> None:
-    """Default the two router *inputs* that only ``production.py`` defines.
-
-    Defaults them to empty, which falls back to celery's own routing -- it does
-    not restore upstream's task -> queue table. Last paragraph for why empty.
-
-    ``lms/envs/common.py`` (and the CMS twin) wires the custom router
-    unconditionally -- ``CELERY_ROUTES =
-    "openedx.core.lib.celery.routers.route_task"`` -- but ``route_task`` reads
-    ``EXPLICIT_QUEUES`` and ``ALTERNATE_ENV_TASKS``, and *both* are defined only
-    in ``production.py``: the module aqueduct replaces. Overlaying onto
-    ``common.py`` therefore leaves the router installed with its inputs missing,
-    so every ``apply_async`` dies with ``AttributeError: 'Settings' object has
-    no attribute 'EXPLICIT_QUEUES'``.
-
-    That is not a narrow break. Enrolling a learner through the enrollment API
-    hits it (``ENROLLMENT_TRACK_UPDATED`` -> grade recalculation ->
-    ``apply_async``) and returns a 500, which is how it was found; anything else
-    that queues a task fails the same way.
-
-    Empty rather than a copy of upstream's task -> queue table. Empty makes
-    ``route_task`` return ``None``, which is its documented "use celery's
-    default routing" answer, so every task lands on ``CELERY_TASK_DEFAULT_QUEUE``
-    -- the one queue a worker started without ``-Q`` actually consumes.
-    Transcribing production.py's table instead would pin ~25 task names that
-    drift with edx-platform, and would route work onto ``*.high`` /
-    ``*.high_mem`` queues that nothing consumes unless the deployment also runs
-    dedicated workers. A deployment that *does* run them can set EXPLICIT_QUEUES
-    through the YAML tier; ``setdefault`` leaves such a value alone.
-    """
-    merged.setdefault("EXPLICIT_QUEUES", {})
-    merged.setdefault("ALTERNATE_ENV_TASKS", {})
+        settings["JWT_AUTH"] = {**settings["JWT_AUTH"], **keys}
 
 
 # The drf-spectacular settings that accept "SIDECAR", meaning "serve this asset
@@ -306,17 +272,525 @@ def drop_unservable_spectacular_assets(merged: dict[str, Any]) -> None:
 def apply_base_post_configure(merged: dict[str, Any], model: Any) -> None:
     """The ``post_configure`` every entry module needs, whatever else it adds.
 
-    Each member fixes up settings the model cannot reach on its own:
-    ``merge_jwt_signing_keys`` merges the JWT signing scalars into a
-    ``common.py`` dict, ``ensure_celery_router_inputs`` defaults the celery
-    router inputs that ``production.py`` used to provide, and
     ``drop_unservable_spectacular_assets`` checks the API docs' asset settings
-    against the live ``INSTALLED_APPS``. An entry module with its own structural
-    work calls this rather than listing them.
+    against the live ``INSTALLED_APPS``, which only ``merged`` holds. An entry
+    module with its own structural work calls this rather than listing it.
     """
-    merge_jwt_signing_keys(merged, model)
-    ensure_celery_router_inputs(merged)
     drop_unservable_spectacular_assets(merged)
+
+
+# ---------------------------------------------------------------------------
+# What <svc>.envs.production does after loading its YAML
+# ---------------------------------------------------------------------------
+
+# Settings production.py merges into common.py's value instead of letting the
+# YAML replace it. MKTG_URL_LINK_MAP and OPEN_EDX_FILTERS_CONFIG are on
+# verawood's list only; master's common.py binds neither, so restoring only the
+# names the base module binds gives each release its own behaviour.
+_MERGED_SETTINGS = (
+    "TRACKING_BACKENDS",
+    "EVENT_TRACKING_BACKENDS",
+    "JWT_AUTH",
+    "CELERY_QUEUES",
+    "REST_FRAMEWORK",
+    "EVENT_BUS_PRODUCER_CONFIG",
+    "MKTG_URL_LINK_MAP",
+    "OPEN_EDX_FILTERS_CONFIG",
+)
+
+# YAML keys production.py reads but never makes settings: Django 5 removed both
+# in favour of STORAGES, which they only seed.
+_LEGACY_STORAGE_KEYS = ("DEFAULT_FILE_STORAGE", "STATICFILES_STORAGE")
+
+_DEFAULT_THIRD_PARTY_AUTH_BACKENDS = [
+    "social_core.backends.google.GoogleOAuth2",
+    "social_core.backends.linkedin.LinkedinOAuth2",
+    "social_core.backends.facebook.FacebookOAuth2",
+    "social_core.backends.azuread.AzureADOAuth2",
+    "common.djangoapps.third_party_auth.appleid.AppleIdAuth",
+    "common.djangoapps.third_party_auth.identityserver3.IdentityServer3",
+    "common.djangoapps.third_party_auth.saml.SAMLAuthBackend",
+    "common.djangoapps.third_party_auth.lti.LTIAuthBackend",
+]
+
+_DB_MIGRATION_OVERRIDES = {
+    "ENGINE": "DB_MIGRATION_ENGINE",
+    "USER": "DB_MIGRATION_USER",
+    "PASSWORD": "DB_MIGRATION_PASS",  # pragma: allowlist secret
+    "NAME": "DB_MIGRATION_NAME",
+    "HOST": "DB_MIGRATION_HOST",
+    "PORT": "DB_MIGRATION_PORT",
+}
+
+ONE_WEEK_SECONDS = 7 * 24 * 60 * 60
+
+# Task -> the setting naming its queue. Celery workers are started with
+# --queues per deployment, so these must match production.py's table for the
+# tasks to reach the workers that consume them. Master added the competency
+# roll-up task; naming it on a release without it routes nothing.
+_LMS_EXPLICIT_QUEUES = {
+    "openedx.core.djangoapps.content.course_overviews.tasks.async_course_overview_update": "GRADES_DOWNLOAD_ROUTING_KEY",
+    "lms.djangoapps.bulk_email.tasks.send_course_email": "BULK_EMAIL_ROUTING_KEY",
+    "openedx.core.djangoapps.heartbeat.tasks.sample_task": "HEARTBEAT_CELERY_ROUTING_KEY",
+    "lms.djangoapps.instructor_task.tasks.calculate_grades_csv": "GRADES_DOWNLOAD_ROUTING_KEY",
+    "lms.djangoapps.instructor_task.tasks.calculate_problem_grade_report": "GRADES_DOWNLOAD_ROUTING_KEY",
+    "lms.djangoapps.instructor_task.tasks.generate_certificates": "GRADES_DOWNLOAD_ROUTING_KEY",
+    "lms.djangoapps.verify_student.tasks.send_verification_status_email": "ACE_ROUTING_KEY",
+    "lms.djangoapps.verify_student.tasks.send_ace_message": "ACE_ROUTING_KEY",
+    "lms.djangoapps.verify_student.tasks.send_request_to_ss_for_user": "SOFTWARE_SECURE_VERIFICATION_ROUTING_KEY",
+    "openedx.core.djangoapps.schedules.tasks._recurring_nudge_schedule_send": "ACE_ROUTING_KEY",
+    "openedx.core.djangoapps.schedules.tasks._upgrade_reminder_schedule_send": "ACE_ROUTING_KEY",
+    "openedx.core.djangoapps.schedules.tasks._course_update_schedule_send": "ACE_ROUTING_KEY",
+    "openedx.core.djangoapps.schedules.tasks.v1.tasks.send_grade_to_credentials": "CREDENTIALS_GENERATION_ROUTING_KEY",
+    "common.djangoapps.entitlements.tasks.expire_old_entitlements": "ENTITLEMENTS_EXPIRATION_ROUTING_KEY",
+    "lms.djangoapps.grades.tasks.recalculate_course_and_subsection_grades_for_user": "POLICY_CHANGE_GRADES_ROUTING_KEY",
+    "lms.djangoapps.grades.tasks.recalculate_subsection_grade_v3": "SINGLE_LEARNER_COURSE_REGRADE_ROUTING_KEY",
+    "lms.djangoapps.grades.tasks.roll_up_competency_statuses_for_user": "SINGLE_LEARNER_COURSE_REGRADE_ROUTING_KEY",
+    "openedx.core.djangoapps.programs.tasks.award_program_certificates": "PROGRAM_CERTIFICATES_ROUTING_KEY",
+    "openedx.core.djangoapps.programs.tasks.revoke_program_certificates": "PROGRAM_CERTIFICATES_ROUTING_KEY",
+    "openedx.core.djangoapps.programs.tasks.update_certificate_available_date_on_course_update": "PROGRAM_CERTIFICATES_ROUTING_KEY",
+    "openedx.core.djangoapps.programs.tasks.award_course_certificate": "PROGRAM_CERTIFICATES_ROUTING_KEY",
+    "openassessment.workflow.tasks.update_workflows_for_all_blocked_submissions_task": "ORA_WORKFLOW_UPDATE_ROUTING_KEY",
+    "openassessment.workflow.tasks.update_workflows_for_course_task": "ORA_WORKFLOW_UPDATE_ROUTING_KEY",
+    "openassessment.workflow.tasks.update_workflows_for_ora_block_task": "ORA_WORKFLOW_UPDATE_ROUTING_KEY",
+    "openassessment.workflow.tasks.update_workflow_for_submission_task": "ORA_WORKFLOW_UPDATE_ROUTING_KEY",
+}
+
+_CMS_EXPLICIT_QUEUES = {
+    "lms.djangoapps.grades.tasks.compute_all_grades_for_course": "POLICY_CHANGE_GRADES_ROUTING_KEY",
+    "lms.djangoapps.grades.tasks.recalculate_course_and_subsection_grades_for_user": "SINGLE_LEARNER_COURSE_REGRADE_ROUTING_KEY",
+    "cms.djangoapps.contentstore.tasks.update_search_index": "UPDATE_SEARCH_INDEX_JOB_QUEUE",
+}
+
+_CMS_ALTERNATE_ENV_TASKS = {
+    "completion_aggregator.tasks.update_aggregators": "lms",
+    "openedx.core.djangoapps.content.block_structure.tasks.update_course_in_cache": "lms",
+    "openedx.core.djangoapps.content.block_structure.tasks.update_course_in_cache_v2": "lms",
+}
+
+
+def apply_production_settings(module_name: str, service: Literal["lms", "cms"]) -> None:
+    """Do to *module_name* what ``<service>.envs.production`` does after its YAML load.
+
+    The entry modules overlay the model onto ``<service>.envs.common``, so
+    ``production.py`` never runs. Most of what it does is not a default a model
+    can carry: it merges YAML dicts into common.py's instead of replacing them,
+    flattens ``FEATURES`` into top-level settings, builds ``LOGGING``,
+    ``STORAGES`` and the celery routing tables, and runs every plugin's
+    PRODUCTION ``plugin_settings()`` hook (Sentry, logging, filter pipelines,
+    beat schedules). Skipping it left the settings missing all of those.
+
+    Call it from the entry module, after ``configure_django_settings``, with
+    ``__name__``. That is where ``production.py`` runs the same code: the
+    module is populated, so the plugin hooks and ``derive_settings`` see every
+    setting. It imports edx-platform modules, which is why it is not a model
+    validator: those run before the module has any settings.
+
+    The model's source- and validator-set values stand in for production.py's
+    ``_YAML_TOKENS``: they are what the operator supplied, and the overlay has
+    already applied them the way production.py's ``vars().update`` does.
+
+    Deliberate departures from upstream: ``TIME_ZONE`` follows
+    ``CELERY_TIMEZONE`` only when a source set it (``_derive_timezone``);
+    ``BROKER_URL`` is built with quoted credentials (``_derive_broker_url``);
+    ``SPECTACULAR_SETTINGS`` servers come from ``spectacular_with_servers``;
+    ``SEARCH_ENGINE`` keeps a configured engine on every release, as master
+    does.
+
+    :param module_name: The entry module's ``__name__``.
+    :param service: Which ``production.py`` to reproduce.
+    """
+    import sys  # noqa: PLC0415
+    from importlib import import_module  # noqa: PLC0415
+
+    from edx_django_utils.plugins import add_plugins  # type: ignore[import-not-found]  # noqa: PLC0415
+    from openedx.core.djangoapps.plugins.constants import (  # type: ignore[import-not-found]  # noqa: PLC0415
+        ProjectType,
+        SettingsType,
+    )
+    from openedx.core.lib.features_setting_proxy import FeaturesProxy  # type: ignore[import-not-found]  # noqa: PLC0415
+
+    settings = vars(sys.modules[module_name])
+    base = vars(import_module(f"{service}.envs.common"))
+    model = settings["AQUEDUCT_MODEL"]
+    # Taken before the merges below replace anything, and sharing each value
+    # with its setting, as _YAML_TOKENS does: a plugin that edits a setting
+    # through ENV_TOKENS still edits the setting.
+    tokens: dict[str, Any] = {key: settings[key] for key in model.model_fields_set}
+
+    for key in _MERGED_SETTINGS:
+        if key in tokens and key in base:
+            settings[key] = base[key]
+    for key in _LEGACY_STORAGE_KEYS:
+        settings.pop(key, None)
+
+    # FEATURES[K] is the top-level setting K, as in production.py, and a YAML
+    # FEATURES entry wins over a top-level YAML value of the same name.
+    settings["FEATURES"] = FeaturesProxy(settings)
+    settings.update(tokens.get("FEATURES", {}))
+
+    _production_before_plugins(settings, base, tokens, model, service)
+    resolve_derived_settings(module_name)
+
+    # Plugins written against production.py read the YAML through these.
+    settings["ENV_TOKENS"] = settings["AUTH_TOKENS"] = tokens
+    settings["ENV_FEATURES"] = tokens.get("FEATURES", {})
+    settings["ENV_CELERY_QUEUES"] = tokens.get("CELERY_QUEUES")
+    settings["ALTERNATE_QUEUE_ENVS"] = tokens.get("ALTERNATE_WORKER_QUEUES", "").split()
+    project = ProjectType.LMS if service == "lms" else ProjectType.CMS
+    add_plugins(module_name, project, SettingsType.PRODUCTION)
+
+    _production_after_plugins(settings, tokens, service)
+
+
+def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
+    settings: dict[str, Any],
+    base: dict[str, Any],
+    tokens: dict[str, Any],
+    model: Any,
+    service: Literal["lms", "cms"],
+) -> None:
+    """production.py's post-YAML processing, up to its ``derive_settings`` call."""
+    import datetime  # noqa: PLC0415
+
+    import yaml  # noqa: PLC0415
+    from openedx.core.lib.logsettings import get_logger_config  # type: ignore[import-not-found]  # noqa: PLC0415
+    from path import Path as path  # type: ignore[import-not-found]  # noqa: N813, PLC0415
+    from xmodule.modulestore.modulestore_settings import (  # type: ignore[import-not-found]  # noqa: PLC0415
+        convert_module_store_setting_if_needed,
+    )
+
+    lms = service == "lms"
+
+    # Images set REVISION_CFG without shipping the file; production.py ignores
+    # any failure to read it, so a missing file leaves the revision alone.
+    revision_file = Path(os.environ.get("REVISION_CFG", ""))
+    if revision_file.is_file():
+        revision = yaml.safe_load(revision_file.read_text())
+        settings["EDX_PLATFORM_REVISION"] = revision.get(
+            "EDX_PLATFORM_REVISION", settings["EDX_PLATFORM_REVISION"]
+        )
+
+    settings["BROKER_POOL_LIMIT"] = 0
+    settings["BROKER_CONNECTION_TIMEOUT"] = 1
+    settings["CELERYD_PREFETCH_MULTIPLIER"] = 1
+    if not lms:
+        settings["CELERY_ROUTES"] = "openedx.core.lib.celery.routers.route_task"
+
+    if settings["STATIC_URL_BASE"]:
+        url = settings["STATIC_URL_BASE"]
+        url = url if url.endswith("/") else f"{url}/"
+        settings["STATIC_URL"] = url if lms else f"{url}studio/"
+    if settings["STATIC_ROOT_BASE"]:
+        root = path(settings["STATIC_ROOT_BASE"])
+        settings["STATIC_ROOT"] = root if lms else root / "studio"
+    settings["DATA_DIR"] = path(settings["DATA_DIR"])
+
+    if lms:
+        settings["SESSION_COOKIE_SAMESITE"] = (
+            settings["DCS_SESSION_COOKIE_SAMESITE"]
+            if "DCS_SESSION_COOKIE_SAMESITE" in base
+            else "None"
+        )
+
+    caches = settings["CACHES"]
+    caches.setdefault(
+        "loc_cache",
+        {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "edx_location_mem_cache",
+        },
+    )
+    if "staticfiles" in caches:
+        caches["staticfiles"]["KEY_PREFIX"] = settings["EDX_PLATFORM_REVISION"]
+
+    if tokens.get("CELERY_QUEUES"):
+        settings["CELERY_QUEUES"] = {queue: {} for queue in tokens["CELERY_QUEUES"]}
+    settings["ALTERNATE_QUEUES"] = [
+        settings["DEFAULT_PRIORITY_QUEUE"].replace(
+            settings["SERVICE_VARIANT"], alternate
+        )
+        for alternate in tokens.get("ALTERNATE_WORKER_QUEUES", "").split()
+    ]
+    for queue in settings["ALTERNATE_QUEUES"]:
+        settings["CELERY_QUEUES"].setdefault(queue, {})
+
+    if lms:
+        settings["LANGUAGE_DICT"] = dict(settings["LANGUAGES"])
+        settings["LANGUAGE_COOKIE_NAME"] = (
+            tokens.get("LANGUAGE_COOKIE") or settings["LANGUAGE_COOKIE_NAME"]
+        )
+    if "MKTG_URL_LINK_MAP" in base:
+        settings["MKTG_URL_LINK_MAP"].update(tokens.get("MKTG_URL_LINK_MAP", {}))
+    settings["INSTALLED_APPS"].extend(tokens.get("ADDL_INSTALLED_APPS", []))
+
+    log_level = {"local_loglevel": settings["LOCAL_LOGLEVEL"]} if lms else {}
+    settings["LOGGING"] = get_logger_config(
+        settings["LOG_DIR"],
+        logging_env=settings["LOGGING_ENV"],
+        service_variant=settings["SERVICE_VARIANT"],
+        **log_level,
+    )
+
+    if lms and (
+        settings["ENABLE_CORS_HEADERS"] or settings["ENABLE_CROSS_DOMAIN_CSRF_COOKIE"]
+    ):
+        _apply_cors(settings, tokens)
+        settings["CROSS_DOMAIN_CSRF_COOKIE_DOMAIN"] = tokens.get(
+            "CROSS_DOMAIN_CSRF_COOKIE_DOMAIN"
+        )
+    if not lms:
+        from django.urls import reverse_lazy  # type: ignore[import-not-found]  # noqa: PLC0415
+
+        settings["LOGIN_REDIRECT_WHITELIST"].extend([reverse_lazy("home")])
+        djfs = settings["DJFS"]
+        if "url_root" in djfs:
+            djfs["url_root"] = djfs["url_root"].format(
+                platform_revision=settings["EDX_PLATFORM_REVISION"]
+            )
+
+    settings[f"{service.upper()}_SEGMENT_KEY"] = tokens.get("SEGMENT_KEY")
+
+    for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+        if settings[key] == "":
+            settings[key] = None
+    settings["AWS_DEFAULT_ACL"] = settings["AWS_BUCKET_ACL"] = (
+        "public-read" if lms else "private"
+    )
+    if not lms:
+        settings["AWS_QUERYSTRING_EXPIRE"] = ONE_WEEK_SECONDS
+
+    _apply_legacy_storage_keys(settings, tokens)
+    if not lms:
+        default_backend = settings["STORAGES"]["default"]["BACKEND"]
+        settings["COURSE_IMPORT_EXPORT_STORAGE"] = (
+            "cms.djangoapps.contentstore.storage.ImportExportS3Storage"
+            if settings["COURSE_IMPORT_EXPORT_BUCKET"]
+            else default_backend
+        )
+        settings["USER_TASKS_ARTIFACT_STORAGE"] = settings[
+            "COURSE_IMPORT_EXPORT_STORAGE"
+        ]
+        settings["COURSE_METADATA_EXPORT_STORAGE"] = (
+            "cms.djangoapps.export_course_metadata.storage.CourseMetadataExportS3Storage"
+            if settings["COURSE_METADATA_EXPORT_BUCKET"]
+            else default_backend
+        )
+
+    # Migrations run with separate credentials, given as DB_MIGRATION_* env vars.
+    for name, database in settings.get("DATABASES", {}).items():
+        if name != "read_replica":
+            database.update(
+                {
+                    key: os.environ[env]
+                    for key, env in _DB_MIGRATION_OVERRIDES.items()
+                    if env in os.environ
+                }
+            )
+
+    settings["MODULESTORE"] = convert_module_store_setting_if_needed(
+        settings["MODULESTORE"]
+    )
+    settings["BROKER_TRANSPORT_OPTIONS"] = {
+        "fanout_patterns": True,
+        "fanout_prefix": True,
+        **tokens.get("CELERY_BROKER_TRANSPORT_OPTIONS", {}),
+    }
+
+    settings["TRACKING_BACKENDS"].update(tokens.get("TRACKING_BACKENDS", {}))
+    event_tracking = settings["EVENT_TRACKING_BACKENDS"]
+    event_tracking["tracking_logs"]["OPTIONS"]["backends"].update(
+        tokens.get("EVENT_TRACKING_BACKENDS", {})
+    )
+    event_tracking["segmentio"]["OPTIONS"]["processors"][0]["OPTIONS"][
+        "whitelist"
+    ].extend(settings["EVENT_TRACKING_SEGMENTIO_EMIT_WHITELIST"])
+
+    if lms and "OPEN_EDX_FILTERS_CONFIG" in base:
+        _merge_filter_pipelines(settings["OPEN_EDX_FILTERS_CONFIG"], tokens)
+
+    if lms and settings["ENABLE_THIRD_PARTY_AUTH"]:
+        settings["AUTHENTICATION_BACKENDS"] = tokens.get(
+            "THIRD_PARTY_AUTH_BACKENDS", _DEFAULT_THIRD_PARTY_AUTH_BACKENDS
+        ) + list(settings["AUTHENTICATION_BACKENDS"])
+        settings["SOCIAL_AUTH_PIPELINE_TIMEOUT"] = tokens.get(
+            "SOCIAL_AUTH_PIPELINE_TIMEOUT", 600
+        )
+        settings["SOCIAL_AUTH_LTI_CONSUMER_SECRETS"] = tokens.get(
+            "SOCIAL_AUTH_LTI_CONSUMER_SECRETS", {}
+        )
+        settings["THIRD_PARTY_AUTH_OLD_CONFIG"] = tokens.get("THIRD_PARTY_AUTH")
+        # A missing or truthy period schedules the refresh; only a falsy YAML
+        # value turns it off.
+        if hours := tokens.get("THIRD_PARTY_AUTH_SAML_FETCH_PERIOD_HOURS", 24):
+            settings["CELERYBEAT_SCHEDULE"]["refresh-saml-metadata"] = {
+                "task": "common.djangoapps.third_party_auth.tasks.fetch_saml_metadata",
+                "schedule": datetime.timedelta(hours=hours),
+            }
+        settings["THIRD_PARTY_AUTH_CUSTOM_AUTH_FORMS"] = tokens.get(
+            "THIRD_PARTY_AUTH_CUSTOM_AUTH_FORMS", {}
+        )
+
+    if lms:
+        settings["OAUTH_ENFORCE_SECURE"] = True
+        settings["OAUTH_ENFORCE_CLIENT_SECURE"] = True
+        settings["OAUTH_EXPIRE_DELTA"] = datetime.timedelta(
+            days=settings["OAUTH_EXPIRE_CONFIDENTIAL_CLIENT_DAYS"]
+        )
+        settings["OAUTH_EXPIRE_DELTA_PUBLIC"] = datetime.timedelta(
+            days=settings["OAUTH_EXPIRE_PUBLIC_CLIENT_DAYS"]
+        )
+
+    search_flags = (
+        (
+            "ENABLE_COURSEWARE_SEARCH",
+            "ENABLE_DASHBOARD_SEARCH",
+            "ENABLE_COURSE_DISCOVERY",
+            "ENABLE_TEAMS",
+        )
+        if lms
+        else ("ENABLE_COURSEWARE_INDEX", "ENABLE_LIBRARY_INDEX")
+    )
+    if settings["SEARCH_ENGINE"] is None and any(
+        settings[flag] for flag in search_flags
+    ):
+        settings["SEARCH_ENGINE"] = "search.elastic.ElasticSearchEngine"
+    settings["ELASTIC_SEARCH_CONFIG"] = tokens.get("ELASTIC_SEARCH_CONFIG_ES7", [{}])
+
+    video_block = settings["XBLOCK_SETTINGS"].setdefault("VideoBlock", {})
+    video_block["licensing_enabled"] = settings["LICENSING"]
+    video_block["YOUTUBE_API_KEY"] = settings["YOUTUBE_API_KEY"]
+
+    if lms:
+        _apply_lms_field_overrides(settings)
+        settings["PROFILE_IMAGE_DEFAULT_FILENAME"] = "images/profiles/default"
+        if settings["ENABLE_LTI_PROVIDER"]:
+            settings["INSTALLED_APPS"].append(
+                "lms.djangoapps.lti_provider.apps.LtiProviderConfig"
+            )
+            settings["AUTHENTICATION_BACKENDS"].append(
+                "lms.djangoapps.lti_provider.users.LtiBackend"
+            )
+    elif settings["CUSTOM_COURSES_EDX"]:
+        settings["INSTALLED_APPS"].append(
+            "openedx.core.djangoapps.ccxcon.apps.CCXConnectorConfig"
+        )
+
+    settings["JWT_AUTH"].update(tokens.get("JWT_AUTH", {}))
+    merge_jwt_signing_keys(settings, model)
+
+    if lms:
+        settings["ENTERPRISE_EXCLUDED_REGISTRATION_FIELDS"] = set(
+            settings["ENTERPRISE_EXCLUDED_REGISTRATION_FIELDS"]
+        )
+        settings["MIDDLEWARE"].extend(tokens.get("EXTRA_MIDDLEWARE_CLASSES", []))
+    else:
+        settings["MIDDLEWARE"].extend(settings["EXTRA_MIDDLEWARE_CLASSES"])
+
+
+def _apply_cors(settings: dict[str, Any], tokens: dict[str, Any]) -> None:
+    settings["CORS_ALLOW_CREDENTIALS"] = True
+    settings["CORS_ORIGIN_WHITELIST"] = tokens.get("CORS_ORIGIN_WHITELIST", ())
+    settings["CORS_ORIGIN_ALLOW_ALL"] = tokens.get("CORS_ORIGIN_ALLOW_ALL", False)
+    settings["CORS_ALLOW_INSECURE"] = tokens.get("CORS_ALLOW_INSECURE", False)
+
+
+def _apply_legacy_storage_keys(
+    settings: dict[str, Any], tokens: dict[str, Any]
+) -> None:
+    """Seed STORAGES from the pre-Django-5 keys, without overriding YAML STORAGES.
+
+    With neither a legacy key nor a STORAGES backend, AWS credentials select S3.
+    """
+    yaml_storages = tokens.get("STORAGES", {})
+    storages = settings["STORAGES"]
+    if not yaml_storages.get("default", {}).get("BACKEND"):
+        if "DEFAULT_FILE_STORAGE" in tokens:
+            storages["default"]["BACKEND"] = tokens["DEFAULT_FILE_STORAGE"]
+        elif settings["AWS_ACCESS_KEY_ID"] and settings["AWS_SECRET_ACCESS_KEY"]:
+            storages["default"]["BACKEND"] = "storages.backends.s3boto3.S3Boto3Storage"
+    if "STATICFILES_STORAGE" in tokens and not yaml_storages.get("staticfiles", {}).get(
+        "BACKEND"
+    ):
+        storages["staticfiles"]["BACKEND"] = tokens["STATICFILES_STORAGE"]
+
+
+def _merge_filter_pipelines(filters: dict[str, Any], tokens: dict[str, Any]) -> None:
+    """Append YAML filter pipeline steps after common.py's; YAML fail_silently wins."""
+    for filter_type, config in tokens.get("OPEN_EDX_FILTERS_CONFIG", {}).items():
+        if filter_type not in filters:
+            filters[filter_type] = config
+            continue
+        filters[filter_type]["pipeline"].extend(config.get("pipeline", []))
+        if "fail_silently" in config:
+            filters[filter_type]["fail_silently"] = config["fail_silently"]
+
+
+def _apply_lms_field_overrides(settings: dict[str, Any]) -> None:
+    """CCX, due-date extensions and self-paced overrides, as LMS production.py adds them."""
+    if settings["CUSTOM_COURSES_EDX"]:
+        settings["INSTALLED_APPS"] += [
+            "lms.djangoapps.ccx",
+            "openedx.core.djangoapps.ccxcon.apps.CCXConnectorConfig",
+        ]
+        settings["MODULESTORE_FIELD_OVERRIDE_PROVIDERS"] += (
+            "lms.djangoapps.ccx.overrides.CustomCoursesForEdxOverrideProvider",
+        )
+    providers = tuple(settings["FIELD_OVERRIDE_PROVIDERS"])
+    if settings["INDIVIDUAL_DUE_DATES"]:
+        providers += (
+            "lms.djangoapps.courseware.student_field_overrides.IndividualStudentOverrideProvider",
+        )
+    settings["FIELD_OVERRIDE_PROVIDERS"] = providers + (
+        "openedx.features.personalized_learner_schedules.show_answer.show_answer_field_override.ShowAnswerFieldOverride",
+    )
+    settings["XBLOCK_FIELD_DATA_WRAPPERS"] += (
+        "lms.djangoapps.courseware.field_overrides:OverrideModulestoreFieldData.wrap",
+    )
+    settings["MODULESTORE_FIELD_OVERRIDE_PROVIDERS"] += (
+        "lms.djangoapps.courseware.self_paced_overrides.SelfPacedDateOverrideProvider",
+    )
+
+
+def _production_after_plugins(
+    settings: dict[str, Any], tokens: dict[str, Any], service: Literal["lms", "cms"]
+) -> None:
+    """production.py's processing after ``add_plugins``, which plugins cannot see."""
+    from openedx_events.event_bus import merge_producer_configs  # type: ignore[import-not-found]  # noqa: PLC0415
+
+    lms = service == "lms"
+    if not lms and settings["ENABLE_CORS_HEADERS"]:
+        _apply_cors(settings, tokens)
+
+    settings["ALTERNATE_ENV_TASKS"] = {} if lms else dict(_CMS_ALTERNATE_ENV_TASKS)
+    table = _LMS_EXPLICIT_QUEUES if lms else _CMS_EXPLICIT_QUEUES
+    settings["EXPLICIT_QUEUES"] = {
+        task: {"queue": settings[queue_setting]}
+        for task, queue_setting in table.items()
+    }
+
+    settings["XBLOCK_MIXINS"] += tuple(settings["XBLOCK_EXTRA_MIXINS"])
+    if not lms:
+        settings["LANGUAGE_COOKIE_NAME"] = (
+            tokens.get("LANGUAGE_COOKIE") or settings["LANGUAGE_COOKIE_NAME"]
+        )
+    settings["REST_FRAMEWORK"].update(tokens.get("REST_FRAMEWORK", {}))
+    if lms:
+        settings["CELERY_IMPORTS"].extend(tokens.get("CELERY_EXTRA_IMPORTS", []))
+
+    settings["COURSE_LIVE_GLOBAL_CREDENTIALS"]["BIG_BLUE_BUTTON"] = {
+        "KEY": tokens.get("BIG_BLUE_BUTTON_GLOBAL_KEY"),
+        "SECRET": tokens.get("BIG_BLUE_BUTTON_GLOBAL_SECRET"),
+        "URL": tokens.get("BIG_BLUE_BUTTON_GLOBAL_URL"),
+    }
+    if not lms:
+        scheme = "https" if settings["HTTPS"] == "on" else "http"
+        settings["INACTIVE_USER_URL"] = f"{scheme}://{settings['CMS_BASE']}"
+
+    settings["EVENT_BUS_PRODUCER_CONFIG"] = merge_producer_configs(
+        settings["EVENT_BUS_PRODUCER_CONFIG"],
+        tokens.get("EVENT_BUS_PRODUCER_CONFIG", {}),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -339,8 +813,10 @@ class ProductionSettingsMixin(BaseSettings):
        declarations win without touching the generated file.
 
     3. **Derived-setting validators** — ``@model_validator`` methods that
-       reproduce the post-YAML logic previously scattered across
-       ``lms/envs/production.py`` (``BROKER_URL``, ``LOGGING``, etc.).
+       build nested settings from flat env scalars (``DATABASES``,
+       ``MODULESTORE``, ``CACHES``, ``BROKER_URL``). What ``production.py``
+       does after its YAML load is ``apply_production_settings``, which runs
+       once the settings module is populated.
 
     Usage::
 
@@ -545,18 +1021,6 @@ class ProductionSettingsMixin(BaseSettings):
             return value.split(":")
         return value
 
-    @model_validator(mode="after")
-    def _derive_celery_queue_names(self) -> ProductionSettingsMixin:
-        """Build CELERY_DEFAULT_* queue names from SERVICE_VARIANT."""
-        if getattr(self, "CELERY_DEFAULT_QUEUE", None) is None:
-            service_variant = getattr(self, "SERVICE_VARIANT", None)
-            if service_variant:
-                queue = f"edx.{service_variant}.core.default"
-                self.CELERY_DEFAULT_QUEUE = queue  # type: ignore[attr-defined]
-                self.CELERY_DEFAULT_ROUTING_KEY = queue  # type: ignore[attr-defined]
-                self.CELERY_DEFAULT_EXCHANGE = queue  # type: ignore[attr-defined]
-        return self
-
     def _broker_server_url(self, scheme: str | None = None) -> str:
         """The broker's server URL (scheme, credentials, host), with no DB or vhost.
 
@@ -586,60 +1050,6 @@ class ProductionSettingsMixin(BaseSettings):
             )
         if isinstance(self.CELERY_BROKER_USE_SSL, dict):
             self.BROKER_USE_SSL = self.CELERY_BROKER_USE_SSL
-        return self
-
-    @model_validator(mode="after")
-    def _derive_static_paths(self) -> ProductionSettingsMixin:
-        """Override STATIC_ROOT / STATIC_URL from *_BASE env-var variants."""
-        if self.STATIC_ROOT_BASE:
-            self.STATIC_ROOT = self.STATIC_ROOT_BASE  # type: ignore[assignment]
-        if self.STATIC_URL_BASE:
-            url = self.STATIC_URL_BASE
-            if not url.endswith("/"):
-                url += "/"
-            self.STATIC_URL = url  # type: ignore[attr-defined]
-        return self
-
-    @model_validator(mode="after")
-    def _derive_mako_module_dir(self) -> ProductionSettingsMixin:
-        """MAKO_MODULE_DIR lives in the system temp dir, keyed by service variant."""
-        if getattr(self, "MAKO_MODULE_DIR", None) is None:
-            service_variant = getattr(self, "SERVICE_VARIANT", None)
-            if service_variant:
-                self.MAKO_MODULE_DIR = os.path.join(  # type: ignore[attr-defined]
-                    tempfile.gettempdir(), f"edx_mako_{service_variant}"
-                )
-        return self
-
-    @model_validator(mode="after")
-    def _derive_statici18n_root(self) -> ProductionSettingsMixin:
-        """STATICI18N_ROOT mirrors STATIC_ROOT."""
-        if getattr(self, "STATICI18N_ROOT", None) is None:
-            static_root = getattr(self, "STATIC_ROOT", None)
-            if static_root:
-                self.STATICI18N_ROOT = static_root  # type: ignore[attr-defined]
-        return self
-
-    @model_validator(mode="after")
-    def _derive_language_settings(self) -> ProductionSettingsMixin:
-        """Populate LANGUAGE_COOKIE_NAME (from YAML alias) and LANGUAGE_DICT.
-
-        LANGUAGE_DICT follows LANGUAGES only when a source supplied LANGUAGES.
-        The generated model gives LANGUAGES a default, and copying that would
-        override an explicitly set LANGUAGE_DICT; left alone, Django's base
-        already derives LANGUAGE_DICT from its own LANGUAGES.
-        """
-        if self.LANGUAGE_COOKIE:
-            self.LANGUAGE_COOKIE_NAME = self.LANGUAGE_COOKIE  # type: ignore[attr-defined]
-        if "LANGUAGES" in self.model_fields_set:
-            self.LANGUAGE_DICT = dict(self.LANGUAGES)  # type: ignore[attr-defined]
-        return self
-
-    @model_validator(mode="after")
-    def _derive_elastic_search_config(self) -> ProductionSettingsMixin:
-        """Use ELASTIC_SEARCH_CONFIG_ES7 as the authoritative search config."""
-        if self.ELASTIC_SEARCH_CONFIG_ES7:
-            self.ELASTIC_SEARCH_CONFIG = self.ELASTIC_SEARCH_CONFIG_ES7  # type: ignore[attr-defined]
         return self
 
     @model_validator(mode="after")

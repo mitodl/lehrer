@@ -38,10 +38,18 @@ def test_aliases_are_recorded() -> None:
     assert lms["ENABLE_AUTHN_MICROFRONTEND"].key == "EDXAPP_ENABLE_AUTHN_MFE"
 
 
-def test_class_vars_and_private_names_are_skipped() -> None:
-    lms = settings_inventories(DEPLOYMENTS / "mit-ol")["lms"]
-    assert "FEATURES_COMPAT_KEYS" not in lms
-    assert "model_config" not in lms
+def test_class_vars_and_private_names_are_skipped(tmp_path: Path) -> None:
+    entry = tmp_path / "entry.py"
+    entry.write_text(
+        "from typing import ClassVar\n"
+        "from pydantic_settings import BaseSettings\n\n"
+        "class Settings(BaseSettings):\n"
+        "    model_config = {}\n"
+        "    KEYS: ClassVar[tuple[str, ...]] = ()\n"
+        "    _PRIVATE: int = 1\n"
+        "    A: int = 1\n"
+    )
+    assert set(inventory(entry, "Settings")) == {"A"}
 
 
 def test_entry_class_is_the_one_configured() -> None:
