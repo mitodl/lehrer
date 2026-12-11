@@ -174,8 +174,11 @@ from it, and the build log names each one it replaced. The rest of the checkout
 is left out, so a plugin the deployment does not run is not registered by
 accident, and a checkout holding none of the cell's packages fails the build.
 Only `src/` is copied into the image, minus `.env` files, virtualenvs and build
-output. An edit under `src/` rebuilds the platform image; it is not synced
-into the running pods yet.
+output. Dependencies are not re-resolved: the cell's pinned environment stays
+as it is and only the plugins' code changes, so a plugin change that needs a
+new dependency fails the build's boot check until the cell pins it. An edit
+under `src/` rebuilds the platform image; it is not synced into the running
+pods yet.
 
 `--plugin-source` reads a directory on your machine, so it cannot build an
 image somewhere else (CI, or a QA deploy) from an unreleased plugin. For that,

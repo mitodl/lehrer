@@ -1956,7 +1956,8 @@ class OpenedxPlatform:
                 checkout, kept in the image at ``/openedx/plugin-source``; the
                 build log names every package replaced. Packages the cell does
                 not install are left out, and a checkout matching none fails
-                the build.
+                the build. Dependencies are not re-resolved, so the cell's
+                environment is otherwise unchanged.
             python_version: Python version (default: 3.12 for master, 3.11 for others)
             node_version: Node.js version (default: 20.18.0)
             locale_version: openedx-i18n version (default: master, repo is archived)
@@ -2251,18 +2252,24 @@ class OpenedxPlatform:
             + ", ".join(dist for dist, _ in overrides)
             + f" with editable installs from {PLUGIN_SOURCE_PATH}"
         )
-        # --no-sources: a member's `{ workspace = true }` source (e.g. one
-        # plugin depending on a sibling) names a workspace root that is not
-        # copied, and uv refuses to resolve it. Without sources, the sibling
-        # is an ordinary requirement, met by the cell's own pin, or by the
-        # checkout when the cell pins it too, so no unpinned sibling is pulled
-        # in editable. Not --no-deps: a checkout ahead of the pinned release
-        # may need a dependency the pin did not.
+        # --no-deps: the cell's installed environment stays authoritative and
+        # only the plugins' code changes. Resolving the plugins' dependencies
+        # again undoes what install_deps forced on top of resolution: it took
+        # the cell's overridden lxml==6.2.1, built from source, back to a 5.3.2
+        # wheel, and xmlsec then failed every Django boot with a libxml2
+        # mismatch. It would also reinstall anything in packages_to_remove a
+        # plugin depends on. A checkout that needs a new dependency fails the
+        # boot check instead; add the dependency to the cell.
+        # --no-sources: a member's `{ workspace = true }` source (one plugin
+        # depending on a sibling) names a workspace root that is not copied,
+        # and uv refuses to build the member's metadata, even with --no-deps.
         return container.with_directory(
             f"{PLUGIN_SOURCE_PATH}/{PLUGIN_SOURCE_PACKAGES_DIR}",
             plugin_source.directory(PLUGIN_SOURCE_PACKAGES_DIR),
             exclude=PLUGIN_SOURCE_EXCLUDE,
-        ).with_exec(["uv", "pip", "install", "--no-sources", *editable_args])
+        ).with_exec(
+            ["uv", "pip", "install", "--no-deps", "--no-sources", *editable_args]
+        )
 
     def _verify_boot(
         self, container: dagger.Container, *, uses_aqueduct: bool
