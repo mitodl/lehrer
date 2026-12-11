@@ -298,7 +298,7 @@ _MERGED_SETTINGS = (
     "OPEN_EDX_FILTERS_CONFIG",
 )
 
-# YAML keys production.py reads but never makes settings: Django 5 removed both
+# YAML keys production.py reads but never makes settings: Django 5.1 removed both
 # in favour of STORAGES, which they only seed.
 _LEGACY_STORAGE_KEYS = ("DEFAULT_FILE_STORAGE", "STATICFILES_STORAGE")
 
@@ -462,8 +462,9 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
 
     lms = service == "lms"
 
-    # Images set REVISION_CFG without shipping the file; production.py ignores
-    # any failure to read it, so a missing file leaves the revision alone.
+    # The edxapp image sets REVISION_CFG without shipping the file;
+    # production.py ignores any failure to read it, so a missing file leaves
+    # the revision alone.
     revision_file = Path(os.environ.get("REVISION_CFG", ""))
     if revision_file.is_file():
         revision = yaml.safe_load(revision_file.read_text())
