@@ -56,7 +56,7 @@ MARIADB_OPERATOR_CHART_VERSION = "26.10.2"
 # renovate: datasource=helm registryUrl=https://mongodb.github.io/helm-charts depName=community-operator
 MONGODB_OPERATOR_CHART_VERSION = "0.13.0"
 # renovate: datasource=helm registryUrl=https://valkey.io/valkey-helm/ depName=valkey
-VALKEY_CHART_VERSION = "1.0.0"
+VALKEY_CHART_VERSION = "1.1.0"
 
 def _dev_hosts(frontend_dir):
     """Return the deployment's local-dev hostname declarations.
