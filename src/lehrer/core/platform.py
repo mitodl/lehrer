@@ -11,11 +11,11 @@ import re
 import shlex
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Annotated, TypeVar, cast
+from typing import TypeVar, cast
 
 import dagger
 import yaml
-from dagger import Ignore, dag, function, object_type
+from dagger import dag, function, object_type
 
 from lehrer.core.build_manifest import AQUEDUCT_DISTRIBUTION, BuildManifest, Cell
 from lehrer.core.pip_compile_bridge import python_deps_install_script
@@ -23,7 +23,6 @@ from lehrer.core.plugin_imports import declares_distribution, plugin_distributio
 from lehrer.core.plugin_sources import (
     PLUGIN_SOURCE_EXCLUDE,
     PLUGIN_SOURCE_GLOB,
-    PLUGIN_SOURCE_IGNORE,
     PLUGIN_SOURCE_PACKAGES_DIR,
     PLUGIN_SOURCE_PATH,
     editable_overrides,
@@ -1906,9 +1905,10 @@ class OpenedxPlatform:
         theme_source: dagger.Directory | None = None,
         theme_repo: str | None = None,
         theme_branch: str | None = None,
-        plugin_source: Annotated[
-            dagger.Directory | None, Ignore(PLUGIN_SOURCE_IGNORE)
-        ] = None,
+        # No dagger.Ignore here: engine v0.21.12 applies it to the argument
+        # even when it is omitted and fails every call without
+        # --plugin-source ("must be of type Directory ... but type is <nil>").
+        plugin_source: dagger.Directory | None = None,
         python_version: str | None = None,
         node_version: str | None = None,
         locale_version: str = "master",
