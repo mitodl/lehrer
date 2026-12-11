@@ -14,7 +14,15 @@ SOURCE = {
 
 def test_project_name_reads_the_project_table() -> None:
     text = '[project]\nname = "ol-openedx-chat"\nversion = "0.6.1"\n'
-    assert project_name(text) == "ol-openedx-chat"
+    assert project_name(text, "src/ol_openedx_chat/pyproject.toml") == (
+        "ol-openedx-chat"
+    )
+
+
+def test_project_name_without_a_project_table_names_the_file() -> None:
+    text = "[tool.ruff]\nline-length = 88\n"
+    with pytest.raises(ValueError, match=r"src/tooling/pyproject\.toml"):
+        project_name(text, "src/tooling/pyproject.toml")
 
 
 def test_overrides_only_packages_the_cell_installs() -> None:

@@ -2100,13 +2100,15 @@ class OpenedxPlatform:
         # The effective requirement files (the ones install_deps read, which
         # explicit --pip-package-* directories override the manifest cell
         # with), not the cell, so what follows matches what was installed.
-        list_txt = await pip_package_lists.file(
-            f"{release_name}/{deployment_name}.txt"
-        ).contents()
-        override_txt = await pip_package_overrides.file(
-            f"{release_name}/{deployment_name}.txt"
-        ).contents()
-        requirement_lines = [*list_txt.splitlines(), *override_txt.splitlines()]
+        requirement_lines: list[str] = []
+        if plugin_source is not None or verify_boot:
+            list_txt = await pip_package_lists.file(
+                f"{release_name}/{deployment_name}.txt"
+            ).contents()
+            override_txt = await pip_package_overrides.file(
+                f"{release_name}/{deployment_name}.txt"
+            ).contents()
+            requirement_lines = [*list_txt.splitlines(), *override_txt.splitlines()]
 
         if plugin_source is not None:
             deps = await self._install_plugin_source(
@@ -2236,7 +2238,7 @@ class OpenedxPlatform:
         source_packages = {}
         for path in await plugin_source.glob(PLUGIN_SOURCE_GLOB):
             pyproject = await plugin_source.file(path).contents()
-            source_packages[project_name(pyproject)] = path.removesuffix(
+            source_packages[project_name(pyproject, path)] = path.removesuffix(
                 "/pyproject.toml"
             )
         overrides = editable_overrides(

@@ -42,14 +42,21 @@ PLUGIN_SOURCE_EXCLUDE = [
 ]
 
 
-def project_name(pyproject_text: str) -> str:
+def project_name(pyproject_text: str, path: str) -> str:
     """Return ``[project].name`` from a ``pyproject.toml``.
 
     :param pyproject_text: The file's contents.
+    :param path: Where the file sits in the checkout, for the error message.
     :returns: The distribution name as written.
     :rtype: str
+    :raises ValueError: When the file declares no ``[project].name``, which
+        is how a package installed from the checkout is matched to the cell.
     """
-    return tomllib.loads(pyproject_text)["project"]["name"]
+    try:
+        return tomllib.loads(pyproject_text)["project"]["name"]
+    except KeyError as missing:
+        msg = f"--plugin-source: {path} has no [project] name"
+        raise ValueError(msg) from missing
 
 
 def editable_overrides(
