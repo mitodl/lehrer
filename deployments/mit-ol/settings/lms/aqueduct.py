@@ -61,7 +61,7 @@ class LMSProductionSettings(ProductionSettingsMixin, AqueductSettings):
     # local-dev sets THIRD_PARTY_AUTH_BACKENDS that way, per configmap-lms.yaml);
     # YAML would carry them as extras.
     SEGMENT_KEY: str | None = Field(default=None)
-    THIRD_PARTY_AUTH_BACKENDS: list[str] | None = Field(default=None)
+    THIRD_PARTY_AUTH_BACKENDS: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _derive_urlconf(self) -> LMSProductionSettings:
