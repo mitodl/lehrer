@@ -716,6 +716,10 @@ codejailservice's own settings turn off every resource limit, so a deployment se
 
 - The sandbox and service users have fixed UIDs (51873 and 51874). `NPROC` counts every process and thread a UID owns in its user namespace, and codejail applies it before running sudo, so with a common UID such as 1000 the host's processes would count against it. Run the container in its own user namespace (`hostUsers: false` in Kubernetes) so containers on one host don't share the count; the UIDs stay below 65536 to fit in the range Kubernetes maps.
 - The sandbox venv's `sitecustomize.py` sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1, since sudo clears the environment. Otherwise numpy starts a thread per node CPU, and `NPROC` and `CPU` count every thread.
+- For the sandbox user only, the same `sitecustomize.py` confines jailed code so it has no network even before a Kubernetes NetworkPolicy applies to the pod. Both parts carry over to every process jailed code starts, and a jailed run that can't install them exits instead of running.
+  - A Landlock domain (ABI 6, Linux 6.12+) denies TCP connect and bind, and stops jailed code from ptracing, reading or writing the memory of, or signalling any process outside it. Without that, on nodes with `kernel.yama.ptrace_scope` 0, jailed code could take over an unconfined sandbox-UID process (codejail's cleanup `find`, or a new jailed interpreter before it reaches `sitecustomize`) and get the network back.
+  - A seccomp filter makes `socket()` fail with `EACCES` for anything but `AF_UNIX`, refuses `io_uring_setup` and the keyring calls (`add_key`, `request_key`, `keyctl`, since `request_key("dns_resolver", ...)` has the host run a DNS lookup for the caller), and kills the process on a syscall from another ABI.
+  - Before starting gunicorn, the image runs one interpreter as the sandbox user. If confinement can't be installed (e.g. a kernel without Landlock ABI 6), the container exits instead of becoming ready.
 
 ### Building the edx-notes Service
 
