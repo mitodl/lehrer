@@ -160,6 +160,45 @@ If a name does not resolve, either map it to `127.0.0.1` in `/etc/hosts` or
 point `dev-hosts.json` at a name that does. A deployment whose production LMS is
 `learn.mit.edu` may prefer a subdomain of it so local dev mirrors production.
 
+To run plugins from a local checkout instead of their pinned releases, point
+`--plugin-source` at a plugin monorepo laid out one package per
+`src/<dir>/pyproject.toml` (open-edx-plugins is):
+
+```bash
+lehrer dev start --deployment-config ./deployments/mit-ol \
+  --deployment-name mitxonline --plugin-source ../open-edx-plugins
+```
+
+Every package the cell pins that the checkout also holds is installed editable
+from it, and the build log names each one it replaced. The rest of the checkout
+is left out, so a plugin the deployment does not run is not registered by
+accident, and a checkout holding none of the cell's packages fails the build.
+Only `src/` is copied into the image, minus `.env` files, virtualenvs and build
+output. Dependencies are not re-resolved: the cell's pinned environment stays
+as it is and only the plugins' code changes, so a plugin change that needs a
+new dependency raises an ImportError until the cell pins it (the build's boot
+check catches that for code Django imports at startup). An edit
+under `src/` rebuilds the platform image; it is not synced into the running
+pods yet. Only the platform build takes `--plugin-source`: `lehrer build
+check`, `build test` and `build test-report` still install the cell's pinned
+releases.
+
+`--plugin-source` reads a directory on your machine, so it cannot build an
+image somewhere else (CI, or a QA deploy) from an unreleased plugin. For that,
+push the plugin branch and temporarily replace the package's pinned line in the
+cell's `packages` in `build_manifest.yaml` with a `git+` requirement:
+
+```yaml
+- git+https://github.com/mitodl/open-edx-plugins@my-branch#subdirectory=src/ol_openedx_chat
+```
+
+Keep `#subdirectory=`: without it pip builds the repository root, which in a
+monorepo is not the package you changed. Do not merge that line, since it pins
+the deployment to a personal branch. The two do not combine: `--plugin-source`
+only replaces requirement lines that start with the package's name, not `git+`
+or URL lines, so a plugin on a `git+` line stays on that branch. Restore the
+pinned line before building with `--plugin-source`.
+
 Secret values are read from the environment (`MYSQL_ROOT_PASSWORD`,
 `DJANGO_SECRET_KEY`, `MONGO_PASSWORD`, `PROVISION_SUPERUSER_PASSWORD`, ...) and
 fall back to safe local-dev defaults. They all land in the `openedx-secrets`
@@ -912,6 +951,8 @@ Use directory/file mounting for local sources:
 
 - Pass `--source` for a local edx-platform checkout
 - Pass `--theme-source` for a local theme directory
+- Pass `--plugin-source` for a local plugin monorepo, installed editable in
+  place of the cell's pinned plugins of the same name
 - Pass `--pip-package-lists`, `--pip-package-overrides`, `--custom-settings` as directories
 
 Use `lehrer build platform` (or `dagger call platform build-platform`) for a

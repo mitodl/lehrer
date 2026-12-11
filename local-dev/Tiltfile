@@ -36,6 +36,10 @@ config.define_bool(
     "mfe-hot-reload",
     usage="Also start watch_site hot-reload dev servers for MFEs (default: false)",
 )
+config.define_string(
+    "plugin-source",
+    usage="Plugin monorepo checkout to install editable in place of the cell's pinned plugins (default: none)",
+)
 
 cfg = config.parse()
 
@@ -63,4 +67,5 @@ setup({
     "release_name":    cfg.get("release-name") or "master",
     "deploy_name":     cfg.get("deployment-name") or "generic",
     "settings_ns":     cfg.get("settings-namespace") or "generic",
+    "plugin_source":   cfg.get("plugin-source") or "",
 })
