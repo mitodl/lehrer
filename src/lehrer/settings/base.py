@@ -396,7 +396,8 @@ def apply_production_settings(module_name: str, service: Literal["lms", "cms"]) 
     ``SPECTACULAR_SETTINGS`` servers come from ``spectacular_with_servers``;
     ``SEARCH_ENGINE`` keeps a configured engine on every release, as master
     does; ``EDX_PLATFORM_REVISION`` is a model field like any other (an env
-    var), not read from a ``REVISION_CFG`` YAML file.
+    var), not read from a ``REVISION_CFG`` YAML file; a configured
+    ``AWS_DEFAULT_ACL`` or ``AWS_BUCKET_ACL`` is kept (``_apply_s3_acls``).
 
     :param module_name: The entry module's ``__name__``.
     :param service: Which ``production.py`` to reproduce.
@@ -549,9 +550,7 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
     for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
         if settings[key] == "":
             settings[key] = None
-    settings["AWS_DEFAULT_ACL"] = settings["AWS_BUCKET_ACL"] = (
-        "public-read" if lms else "private"
-    )
+    _apply_s3_acls(settings, tokens, lms=lms)
     if not lms:
         settings["AWS_QUERYSTRING_EXPIRE"] = ONE_WEEK_SECONDS
 
@@ -688,6 +687,19 @@ def _apply_cors(settings: dict[str, Any], tokens: dict[str, Any]) -> None:
     settings["CORS_ORIGIN_WHITELIST"] = tokens.get("CORS_ORIGIN_WHITELIST", ())
     settings["CORS_ORIGIN_ALLOW_ALL"] = tokens.get("CORS_ORIGIN_ALLOW_ALL", False)
     settings["CORS_ALLOW_INSECURE"] = tokens.get("CORS_ALLOW_INSECURE", False)
+
+
+def _apply_s3_acls(
+    settings: dict[str, Any], tokens: dict[str, Any], *, lms: bool
+) -> None:
+    """Default the S3 ACLs the way production.py does, but keep configured ones.
+
+    production.py overwrites both unconditionally (``public-read`` on the LMS,
+    ``private`` on the CMS), so an operator can't make LMS uploads private.
+    """
+    default_acl = tokens.get("AWS_DEFAULT_ACL", "public-read" if lms else "private")
+    settings["AWS_DEFAULT_ACL"] = default_acl
+    settings["AWS_BUCKET_ACL"] = tokens.get("AWS_BUCKET_ACL", default_acl)
 
 
 def _apply_legacy_storage_keys(

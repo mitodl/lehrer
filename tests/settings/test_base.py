@@ -688,6 +688,29 @@ def test_broker_url_is_built_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+class TestS3Acls:
+    @pytest.mark.parametrize(
+        ("lms", "acl"), [(True, "public-read"), (False, "private")]
+    )
+    def test_unset_acls_get_the_production_default(self, lms: bool, acl: str) -> None:
+        settings: dict[str, Any] = {}
+        base._apply_s3_acls(settings, {}, lms=lms)
+        assert settings == {"AWS_DEFAULT_ACL": acl, "AWS_BUCKET_ACL": acl}
+
+    def test_a_configured_default_acl_wins_and_the_bucket_follows_it(self) -> None:
+        settings: dict[str, Any] = {}
+        base._apply_s3_acls(settings, {"AWS_DEFAULT_ACL": "private"}, lms=True)
+        assert settings == {"AWS_DEFAULT_ACL": "private", "AWS_BUCKET_ACL": "private"}
+
+    def test_a_configured_bucket_acl_wins(self) -> None:
+        settings: dict[str, Any] = {}
+        base._apply_s3_acls(settings, {"AWS_BUCKET_ACL": "private"}, lms=True)
+        assert settings == {
+            "AWS_DEFAULT_ACL": "public-read",
+            "AWS_BUCKET_ACL": "private",
+        }
+
+
 class TestLegacyStorageKeys:
     def _storages(self) -> dict[str, Any]:
         return {"default": {"BACKEND": "fs"}, "staticfiles": {"BACKEND": "static"}}
