@@ -66,7 +66,7 @@ cells:
   - django-extensions
   - setuptools==81.0.0
   - edx-sga==0.31.0
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-rapid-response-reports==0.6.2
   - rapid-response-xblock==0.12.2
@@ -90,7 +90,7 @@ cells:
   - django-redis==7.0.0
   - edx-sga==0.31.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -129,7 +129,7 @@ cells:
   - granian==2.8.9
   - edx-sga==0.31.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -208,7 +208,7 @@ cells:
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -258,7 +258,7 @@ cells:
   - granian==2.8.9
   - django-redis==7.0.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
