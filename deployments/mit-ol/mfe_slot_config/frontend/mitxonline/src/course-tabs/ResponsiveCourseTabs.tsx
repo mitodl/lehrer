@@ -64,11 +64,14 @@ const messages = defineMessages({
 	},
 });
 
+// Tab URLs come from the LMS, so a relative one is relative to it.
+const resolveTabUrl = (url: string) => new URL(url, getSiteConfig().lmsBaseUrl);
+
 // The tab whose URL path is the longest prefix of the current path.
 const findActiveTabId = (tabs: CourseTab[], pathname: string) => {
 	let best: { tabId: string; length: number } | null = null;
 	for (const tab of tabs) {
-		const tabPath = new URL(tab.url).pathname;
+		const tabPath = resolveTabUrl(tab.url).pathname;
 		const matched = matchPath({ path: `${tabPath}/*`, end: false }, pathname);
 		if (matched && (!best || tabPath.length > best.length)) {
 			best = { tabId: tab.tabId, length: tabPath.length };
@@ -77,7 +80,8 @@ const findActiveTabId = (tabs: CourseTab[], pathname: string) => {
 	return best?.tabId ?? null;
 };
 
-// A tab whose page an app on this site serves navigates in place; the rest load.
+// A tab on this origin whose page an app on this site serves navigates in
+// place; the rest load.
 const isClientRoute = (pathname: string) =>
 	getProvidesAsStrings(providesCourseBarRolesId).some((role) => {
 		const routePath = getUrlByRouteRole(role);
@@ -89,13 +93,13 @@ const isClientRoute = (pathname: string) =>
 	});
 
 const TabLink: FC<{ tab: CourseTab; className: string }> = ({ tab, className }) => {
-	const { pathname } = new URL(tab.url);
-	return isClientRoute(pathname) ? (
-		<Link to={pathname} className={className}>
+	const url = resolveTabUrl(tab.url);
+	return url.origin === window.location.origin && isClientRoute(url.pathname) ? (
+		<Link to={`${url.pathname}${url.search}${url.hash}`} className={className}>
 			{tab.title}
 		</Link>
 	) : (
-		<a href={tab.url} className={className}>
+		<a href={url.href} className={className}>
 			{tab.title}
 		</a>
 	);
@@ -206,7 +210,7 @@ const ResponsiveCourseTabs: FC = () => {
 											{overflowTabs.map((tab) => (
 												<Dropdown.Item
 													key={tab.tabId}
-													href={tab.url}
+													href={resolveTabUrl(tab.url).href}
 													className={isActive(tab) ? "active" : ""}
 												>
 													{tab.title}
