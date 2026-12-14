@@ -25,8 +25,8 @@
     "@edx/browserslist-config": "1.5.1"
   },
   "overrides": {
-    "serialize-javascript": "7.1.4",
-    "sharp": "0.35.5",
+    "serialize-javascript": "7.1.5",
+    "sharp": "0.35.6",
     "uuid": "11.1.1"
   }
 }

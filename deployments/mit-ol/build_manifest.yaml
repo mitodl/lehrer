@@ -33,7 +33,7 @@ cells:
   theme_repo: https://github.com/mitodl/mitxonline-theme
   theme_branch: main
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
@@ -48,7 +48,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - ol-social-auth==0.3.1
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   - ol-openedx-chat==0.7.1
   - ol-openedx-chat-xblock==0.5.2
@@ -66,7 +66,7 @@ cells:
   - django-extensions
   - setuptools==81.0.0
   - edx-sga==0.31.0
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-rapid-response-reports==0.6.2
   - rapid-response-xblock==0.12.2
@@ -86,11 +86,11 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: master
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - edx-sga==0.31.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -101,7 +101,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   - rapid-response-xblock==0.12.2
   - ol-openedx-chat==0.7.1
@@ -126,10 +126,10 @@ cells:
   theme_branch: master
   packages:
   - django-redis==7.0.0
-  - granian==2.8.9
+  - granian==2.8.10
   - edx-sga==0.31.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -140,7 +140,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   - rapid-response-xblock==0.12.2
   - ol-openedx-chat==0.7.1
@@ -164,7 +164,7 @@ cells:
   theme_repo: https://github.com/mitodl/mitxpro-theme
   theme_branch: ulmo
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
@@ -179,7 +179,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - ol-social-auth==0.3.1
   - openedx-scorm-xblock==19.0.5
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - ol-openedx-chat==0.7.1
   - ol-openedx-chat-xblock==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
@@ -204,11 +204,11 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -218,7 +218,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   # Held at 0.12.0 while this release loads MathJax 2: 0.12.1+
   # (mitodl/open-edx-plugins#969) reworks rapid.js for MathJax 4 and its
@@ -255,10 +255,10 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -269,7 +269,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   # Held at 0.12.0 while this release loads MathJax 2: 0.12.1+
   # (mitodl/open-edx-plugins#969) reworks rapid.js for MathJax 4 and its
@@ -305,7 +305,7 @@ cells:
   theme_repo: https://github.com/mitodl/mitxpro-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
@@ -320,7 +320,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - ol-social-auth==0.3.1
   - openedx-scorm-xblock==19.0.5
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   - ol-openedx-chat==0.7.1
   - ol-openedx-chat-xblock==0.5.2
