@@ -5,9 +5,9 @@ name: Upstream frontend-base Landing Watch
 # its repository's default branch (openedx/frontend-base#243, OEP-65 ADR 0004).
 # That merge turns the default branch into an npm module library, so every OL
 # legacy MFE build tracking it stops producing a servable bundle — with no
-# change in this repo and no failing PR to notice it. mitxonline builds five
-# MFEs from `master`, so this is a build break that arrives on upstream's
-# schedule rather than ours.
+# change in this repo and no failing PR to notice it. mitxonline, mitx and
+# mitx-staging build their unpinned legacy MFEs from `master`, so this is a
+# build break that arrives on upstream's schedule rather than ours.
 #
 # `lehrer upstream frontend-base-status` reads the watch list in
 # deployments/<group>/upstream_watch.yaml and reports, per repo, whether the
@@ -86,8 +86,20 @@ jobs:
         # build OL actually runs from that default branch, so it is the
         # urgent kind; a non-exposed row is tracked for the Site Projects.
         actionable="$(jq -c '[.[] | select(.stage != "legacy")]' status.json)"
+        existing="$(gh issue list --label frontend-base-landing --state open \
+          --json number --jq '.[0].number // empty')"
+
+        # A repo leaves the watch list once its builds are pinned or retired,
+        # so an open issue whose rows have all been handled is closed here
+        # rather than left open with nothing to act on.
         if [ "$(jq 'length' <<<"$actionable")" -eq 0 ]; then
-          echo "Nothing past 'legacy'. No issue needed."
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --comment \
+              "Every watched repo is back to \`legacy\`: nothing left to pin or retire. Run: $RUN_URL"
+            echo "Closed issue #$existing."
+          else
+            echo "Nothing past 'legacy'. No issue needed."
+          fi
           exit 0
         fi
 
@@ -128,9 +140,6 @@ jobs:
           --color 1d76db \
           --description "Upstream MFE landed its frontend-base conversion" \
           --force
-
-        existing="$(gh issue list --label frontend-base-landing --state open \
-          --json number --jq '.[0].number // empty')"
 
         if [ -z "$existing" ]; then
           gh issue create \
