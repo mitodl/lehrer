@@ -80,8 +80,6 @@ const findActiveTabId = (tabs: CourseTab[], pathname: string) => {
 	return best?.tabId ?? null;
 };
 
-// A tab on this origin whose page an app on this site serves navigates in
-// place; the rest load.
 const isClientRoute = (pathname: string) =>
 	getProvidesAsStrings(providesCourseBarRolesId).some((role) => {
 		const routePath = getUrlByRouteRole(role);
@@ -92,14 +90,23 @@ const isClientRoute = (pathname: string) =>
 		);
 	});
 
-const TabLink: FC<{ tab: CourseTab; className: string }> = ({ tab, className }) => {
+// A tab on this origin whose page an app on this site serves navigates in
+// place; the rest load.
+const tabTarget = (tab: CourseTab): { to: string } | { href: string } => {
 	const url = resolveTabUrl(tab.url);
-	return url.origin === window.location.origin && isClientRoute(url.pathname) ? (
-		<Link to={`${url.pathname}${url.search}${url.hash}`} className={className}>
+	return url.origin === window.location.origin && isClientRoute(url.pathname)
+		? { to: `${url.pathname}${url.search}${url.hash}` }
+		: { href: url.href };
+};
+
+const TabLink: FC<{ tab: CourseTab; className: string }> = ({ tab, className }) => {
+	const target = tabTarget(tab);
+	return "to" in target ? (
+		<Link to={target.to} className={className}>
 			{tab.title}
 		</Link>
 	) : (
-		<a href={url.href} className={className}>
+		<a href={target.href} className={className}>
 			{tab.title}
 		</a>
 	);
@@ -207,15 +214,20 @@ const ResponsiveCourseTabs: FC = () => {
 											{intl.formatMessage(messages.more)}
 										</Dropdown.Toggle>
 										<Dropdown.Menu className="responsive-tabs-dropdown-menu">
-											{overflowTabs.map((tab) => (
-												<Dropdown.Item
-													key={tab.tabId}
-													href={resolveTabUrl(tab.url).href}
-													className={isActive(tab) ? "active" : ""}
-												>
-													{tab.title}
-												</Dropdown.Item>
-											))}
+											{overflowTabs.map((tab) => {
+												const target = tabTarget(tab);
+												return (
+													<Dropdown.Item
+														key={tab.tabId}
+														{...("to" in target
+															? { as: Link, to: target.to }
+															: { href: target.href })}
+														className={isActive(tab) ? "active" : ""}
+													>
+														{tab.title}
+													</Dropdown.Item>
+												);
+											})}
 										</Dropdown.Menu>
 									</Dropdown>
 								</div>
