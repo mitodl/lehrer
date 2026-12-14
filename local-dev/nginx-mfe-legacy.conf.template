@@ -1,0 +1,38 @@
+# Rendered by the nginx image's entrypoint with MFE_PATH substituted (see
+# Dockerfile.mfe-legacy); nginx's own variables pass through untouched.
+server {
+    listen 80;
+    index index.html;
+    root /usr/share/nginx/html;
+
+    # Relative Location headers. The pod listens on 80 while the browser
+    # reaches it through Traefik on another port, which an absolute redirect
+    # would drop.
+    absolute_redirect off;
+
+    # SPA routing: a React Router path such as /${MFE_PATH}/course/<key> has no
+    # file behind it. The fallback is the prefixed index.html, whose asset
+    # tags already carry the prefix.
+    location /${MFE_PATH}/ {
+        try_files $uri $uri/ /${MFE_PATH}/index.html;
+    }
+
+    # The platform's *_MICROFRONTEND_URL settings carry no trailing slash.
+    location = /${MFE_PATH} {
+        return 301 /${MFE_PATH}/;
+    }
+
+    # Content-hashed by webpack, so safe to cache hard. Quoted because nginx
+    # reads an unquoted `{` as the start of a block.
+    location ~* "^/${MFE_PATH}/.*\.[0-9a-f]{8,}\.(?:[^/]*\.)?(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot|map)$" {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # Only ever reached through the Ingress's /${MFE_PATH} path, so anything
+    # else is a routing mistake. 404 it rather than serve the SPA, which would
+    # make a misroute look like a broken MFE.
+    location / {
+        return 404;
+    }
+}

@@ -21,6 +21,12 @@ metadata:
   namespace: kube-system
 spec:
   valuesContent: |-
+    # A Site Project served under the LMS's /apps/ with --mfe-hot-reload is
+    # routed to the host dev server through an ExternalName Service
+    # (host.k3d.internal), which Traefik refuses to follow unless this is on.
+    providers:
+      kubernetesIngress:
+        allowExternalNameServices: true
     ports:
       lms:
         port: 18000

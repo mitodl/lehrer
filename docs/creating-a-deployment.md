@@ -51,13 +51,14 @@ my-deployment/
 │   ├── legacy/                  # webpack MFEs — see build_legacy below
 │   │   ├── Footer.jsx
 │   │   ├── learning-mfe-config.env.jsx
-│   │   ├── build_config.yaml    # optional; drives build_legacy_configured
+│   │   ├── build_config.yaml    # drives build_legacy_configured; local dev needs it, `mfes: {}` at least
 │   │   └── {deployment_name}/
 │   │       └── common-mfe-config.env.jsx
 │   └── frontend/                # OEP-65 Site Projects — see build_site below
 │       └── {deployment_name}/
 ├── codejail_config/
-│   └── 01-sandbox
+│   ├── 01-sandbox
+│   └── codejail_settings.py     # resource limits for jailed code
 ├── notes_config/
 │   └── env_config.py
 └── provision/                   # local-dev provisioning — see below
@@ -301,7 +302,7 @@ Serves a legacy MFE from a local checkout with hot reload. Returns a
 | `port` | `int` | `8080` | Port to expose |
 
 For iterating on a whole deployment's MFEs against a running stack, prefer
-`lehrer dev start --deployment-config ./deployments/<group> --mfe-hot-reload`.
+`lehrer dev start --deployment-config ./deployments/<group> --deployment-name <cell> --mfe-hot-reload`.
 
 ---
 
@@ -406,15 +407,21 @@ matters only before that config lands, or if the config API fails.
 ```json
 {
   "lmsBaseUrl": "http://local.openedx.io:8000",
-  "sites": { "my-site": "http://apps.local.openedx.io:8102" }
+  "sites": { "my-site": "http://local.openedx.io:8000" },
+  "deploymentSites": { "my-site-staging": "my-site" }
 }
 ```
 
 That is the one place a deployment's local-dev hostnames are set, and both
 `lehrer dev check` and the Tiltfile read the same file, so the tooling and the
-bundle cannot drift apart. The port webpack-dev-server *binds* is declared
-separately in `mfe_slot_config/frontend/dev-ports.yaml`; the Tiltfile refuses to
-load when a `baseUrl` names a different one. Reaching the file from a Site Project
+bundle cannot drift apart. A site whose `baseUrl` is the LMS origin is served
+under `/apps/` on the LMS, the way ol-infrastructure deploys Site Projects; any
+other `baseUrl` gives the site a host of its own. A local stack serves one site:
+the directory named after `--deployment-name`, else the one `deploymentSites`
+maps that name to, else the deployment's only site. The port webpack-dev-server
+*binds* is declared separately in `mfe_slot_config/frontend/dev-ports.yaml`;
+for a site with a host of its own, the Tiltfile refuses to load when its
+`baseUrl` names a different one. Reaching the file from a Site Project
 requires `"@shared/*": ["./shared/src/*"]` in the project's `tsconfig.json` paths
 and `--shared-src` on the `build_site` / `watch_site` call.
 
@@ -426,7 +433,7 @@ and `--shared-src` on the `build_site` / `watch_site` call.
 |---|---|---|---|
 | `release_name` | `str` | `"master"` | Open edX release name |
 | `python_version` | `str` | `None` | Python version. Auto-detected: `3.12` for `master`, `3.11` for others |
-| `codejail_config` | `Directory` | **required** | Directory with the `01-sandbox` sudoers file. There is no fallback — omitting it raises a `ValueError` naming the flag |
+| `codejail_config` | `Directory` | **required** | Directory with the `01-sandbox` sudoers file and `codejail_settings.py`, which defines `DeploymentConfig` (a subclass of codejailservice's `ProductionConfig`) with the resource limits for jailed code. There is no fallback — omitting the flag or either file fails the build |
 
 ---
 

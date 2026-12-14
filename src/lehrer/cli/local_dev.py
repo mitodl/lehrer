@@ -794,7 +794,8 @@ def setup(*, deployment_config: str | None = None) -> None:
         "Start the dev environment with:\n"
         "    lehrer dev start\n\n"
         "Use a custom deployment config:\n"
-        f"    lehrer dev start --deployment-config {local_dev}/../deployments/mit-ol\n\n"
+        f"    lehrer dev start --deployment-config {local_dev}/../deployments/mit-ol"
+        " --deployment-name mitxonline\n\n"
         "The edxapp-provision Job creates a superuser once the stack is up:\n"
         f"    username {superuser.username}, password from {credential_origin}\n"
         f"    (from {config_dir.name}; start the stack with that same "
@@ -814,6 +815,7 @@ def start(
     deployment_name: str | None = None,
     settings_namespace: str | None = None,
     mfe_hot_reload: bool = False,
+    plugin_source: str | None = None,
     stream: bool = False,
 ) -> None:
     """Start the dev environment (``tilt up``).
@@ -830,6 +832,10 @@ def start(
         Django settings namespace for the assets/i18n modules.
     mfe_hot_reload
         Also start the ``watch_site`` hot-reload dev servers for the MFEs.
+    plugin_source
+        Path to a plugin monorepo checkout (one package per
+        ``src/<dir>/pyproject.toml``). Each plugin the cell pins is built
+        editable from it instead, and an edit under ``src/`` rebuilds the image.
     stream
         Stream Tilt logs to the terminal instead of only the web UI.
     """
@@ -840,6 +846,18 @@ def start(
     _warn_on_stale_mariadb_secret_ref()
     _warn_on_uncollated_edxapp_database()
     _warn_on_stale_loadbalancer_ports()
+    # setup applies this once; applying it again here brings a cluster made
+    # before a traefik-config.yaml change up to date (e.g. the ExternalName
+    # routing --mfe-hot-reload needs). An unchanged apply is a no-op.
+    if _cluster_state() == "running":
+        run(
+            "kubectl",
+            "--context",
+            CONTEXT,
+            "apply",
+            "-f",
+            str(_paths.traefik_config()),
+        )
 
     tilt_args: list[str] = []
     if deployment_config is not None:
@@ -856,6 +874,8 @@ def start(
         tilt_args += ["--settings-namespace", settings_namespace]
     if mfe_hot_reload:
         tilt_args += ["--mfe-hot-reload"]
+    if plugin_source is not None:
+        tilt_args += ["--plugin-source", str(Path(plugin_source).resolve())]
 
     cmd = ["tilt", "up", "--file", str(_paths.tiltfile())]
     if stream:

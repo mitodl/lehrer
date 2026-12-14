@@ -79,7 +79,7 @@ const CanvasPendingTasks = ({ courseId }: { courseId: string }) => {
   };
 
   return (
-    <Collapsible.Advanced className="mt-4 pt-4 border-top" styling="basic" defaultOpen>
+    <Collapsible.Advanced className="mt-4 pt-4 border-top" defaultOpen>
       <Collapsible.Trigger className="collapsible-trigger d-flex border-0 align-items-center text-decoration-none">
         <div className="d-flex">
           <h3 className="text-primary-700 mb-0">Pending Tasks</h3>

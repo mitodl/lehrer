@@ -17,6 +17,7 @@ from lehrer.bootstrap.spec import STEPS as BOOTSTRAP_STEPS
 from lehrer.bootstrap.spec import BootstrapSpec
 from lehrer.bootstrap.spec import load as load_bootstrap_spec
 from lehrer.cli import _paths, local_dev
+from lehrer.core.mfe_config import BuildConfig
 
 
 def _cluster_json(nodes_running: list[bool]) -> str:
@@ -222,6 +223,16 @@ class TestTraefikEntrypoints:
         pinned = set(re.findall(r'_entrypoint_ingress\(namespace, "(\w+)"', core))
         assert pinned == set(entrypoints)
 
+    def test_every_inline_ingress_names_a_known_entrypoint(
+        self, entrypoints: dict[str, int]
+    ) -> None:
+        # `web` is the chart's own entrypoint, where the compiled Site
+        # Projects land.
+        core = (_paths.local_dev_dir() / "lehrer-core.star").read_text()
+        named = set(re.findall(r"router\.entrypoints: (\w+)\\n", core))
+        assert named
+        assert named <= set(entrypoints) | {"web"}
+
 
 class TestPortInUse:
     def test_bound_port_reports_in_use(self) -> None:
@@ -263,6 +274,67 @@ def _deployments() -> list[Path]:
 def _manifest(name: str) -> dict[str, Any]:
     path = _paths.local_dev_dir() / "manifests" / "platform" / name
     return yaml.safe_load(path.read_text())
+
+
+class TestAuthoringMfe:
+    """Studio, the LMS and the legacy authoring MFE's build must agree.
+
+    Studio raises ImproperlyConfigured on every page while
+    COURSE_AUTHORING_MICROFRONTEND_URL is unset, and a bundle served somewhere
+    other than its PUBLIC_PATH, or refused by the LMS's CORS check, loads as a
+    blank page or a permanent logged-out state with nothing in the pod logs.
+    """
+
+    def test_studio_points_at_the_routed_prefix(self) -> None:
+        cms = _manifest("configmap-cms.yaml")["data"]
+        assert cms["COURSE_AUTHORING_MICROFRONTEND_URL"] == (
+            cms["CMS_BASE_URL"] + "/authoring"
+        )
+        star = (_paths.local_dev_dir() / "lehrer-core.star").read_text()
+        assert '"PUBLIC_PATH=/authoring/"' in star
+        assert "--build-arg MFE_PATH=authoring" in star
+
+    def test_the_route_is_on_studios_entrypoint_and_spares_its_api(self) -> None:
+        # The Ingress object for the MFE, not the Deployment of the same name.
+        star = (_paths.local_dev_dir() / "lehrer-core.star").read_text()
+        ingress = re.search(
+            r'kind: Ingress\\n"(?:(?!kind: ).)*?name: mfe-authoring\\n"'
+            r"(?:(?!kind: ).)*",
+            star,
+            re.DOTALL,
+        )
+        assert ingress
+        block = ingress.group(0)
+        assert "router.entrypoints: cms\\n" in block
+        paths = re.findall(r"path: (\S+)\\n\" \+\s+\"\s+pathType: (\w+)", block)
+        # A Prefix of bare `/authoring` would also take Studio's
+        # /authoring-api/ routes, since Traefik v2 prefix-matches strings.
+        assert sorted(paths) == [("/authoring", "Exact"), ("/authoring/", "Prefix")]
+
+    def test_lms_lets_studio_refresh_its_token(self) -> None:
+        cms = _manifest("configmap-cms.yaml")["data"]
+        lms = _manifest("configmap-lms.yaml")["data"]
+        assert lms["ENABLE_CORS_HEADERS"] == "true"
+        assert lms["CORS_ALLOW_CREDENTIALS"] == "true"
+        assert cms["CMS_BASE_URL"] in json.loads(lms["CORS_ORIGIN_WHITELIST"])
+        assert cms["CMS_BASE_URL"] in json.loads(lms["CSRF_TRUSTED_ORIGINS"])
+        assert cms["CMS_BASE"] in json.loads(lms["LOGIN_REDIRECT_WHITELIST"])
+
+    @pytest.mark.parametrize("deployment", _deployments(), ids=lambda d: d.name)
+    def test_every_deployment_has_a_legacy_build_config(self, deployment: Path) -> None:
+        legacy = deployment / "mfe_slot_config" / "legacy"
+        BuildConfig.model_validate(
+            yaml.safe_load((legacy / "build_config.yaml").read_text()) or {}
+        )
+        assert (legacy / "Footer.jsx").is_file()
+        # lehrer-core.star loads <deploy_name>/ or default/ from here, and each
+        # build_manifest cell's deployment name has to find one.
+        manifest = yaml.safe_load((deployment / "build_manifest.yaml").read_text())
+        for cell in manifest["cells"]:
+            slot_dir = legacy / cell["deployment"]
+            if not slot_dir.is_dir():
+                slot_dir = legacy / "default"
+            assert (slot_dir / "common-mfe-config.env.jsx").is_file(), cell
 
 
 class TestProvisioningManifests:
@@ -1152,36 +1224,35 @@ class TestCorruptTableScanReportsFailure:
 class TestSetupContract:
     """The Tiltfile and lehrer-core.star must agree on setup()'s key set.
 
-    setup() fails on a key it is missing and on one it does not read, so a
-    mismatch in either direction stops the standalone stack the moment Tilt
-    loads.
+    setup() fails on a required key it is missing and on any key it does not
+    read, so a mismatch in either direction stops the standalone stack the
+    moment Tilt loads. A ``take_optional`` key may be left out.
     """
 
     @staticmethod
-    def _key_sets() -> tuple[set[str], set[str]]:
+    def _key_sets() -> tuple[set[str], set[str], set[str]]:
         local_dev_dir = _paths.local_dev_dir()
         passed = set(
             re.findall(
                 r'^\s*"([a-z_]+)":', (local_dev_dir / "Tiltfile").read_text(), re.M
             )
         )
-        read = set(
-            re.findall(
-                r'take\("([a-z_]+)"\)', (local_dev_dir / "lehrer-core.star").read_text()
-            )
-        )
-        return passed, read
+        core = (local_dev_dir / "lehrer-core.star").read_text()
+        required = set(re.findall(r'\btake\("([a-z_]+)"\)', core))
+        optional = set(re.findall(r'\btake_optional\("([a-z_]+)"', core))
+        return passed, required, optional
 
     def test_tiltfile_passes_no_keys_lehrer_core_ignores(self) -> None:
-        passed, read = self._key_sets()
+        passed, required, optional = self._key_sets()
         assert passed, "no setup() keys parsed out of the Tiltfile"
-        assert passed - read == set(), f"dead setup() keys: {sorted(passed - read)}"
+        dead = passed - required - optional
+        assert dead == set(), f"dead setup() keys: {sorted(dead)}"
 
     def test_tiltfile_passes_every_key_lehrer_core_reads(self) -> None:
-        passed, read = self._key_sets()
-        assert read, "no take(...) reads parsed out of lehrer-core.star"
-        assert read - passed == set(), (
-            f"setup() keys read but never passed: {sorted(read - passed)}"
+        passed, required, _ = self._key_sets()
+        assert required, "no take(...) reads parsed out of lehrer-core.star"
+        assert required - passed == set(), (
+            f"setup() keys read but never passed: {sorted(required - passed)}"
         )
 
 
@@ -1215,6 +1286,11 @@ def _write_dev_hosts(deployment: Path, payload: dict) -> None:
     shared = deployment / "mfe_slot_config" / "frontend" / "shared" / "src"
     shared.mkdir(parents=True, exist_ok=True)
     (shared / "dev-hosts.json").write_text(json.dumps(payload))
+
+
+def _origin(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}"
 
 
 def _base_url_ports(deployment: Path) -> dict[str, int | None]:
@@ -1259,11 +1335,14 @@ class TestMFEDevServerPorts:
         self,
     ) -> None:
         # Only applies when the site owns a host; a sub-path baseUrl carries
-        # the LMS origin and has nothing to reconcile.
+        # the LMS origin, and the LMS's port.
         for deployment in _deployments():
             declared = _declared_ports(deployment)
+            lms = _origin(_dev_hosts(deployment)["lmsBaseUrl"])
             for site, base_port in _base_url_ports(deployment).items():
                 if base_port is None:
+                    continue
+                if _origin(_dev_hosts(deployment)["sites"][site]) == lms:
                     continue
                 assert base_port == declared[site], (
                     f"{deployment.name}/{site}: baseUrl points at {base_port} "
@@ -1282,6 +1361,28 @@ class TestMFEDevHostsAreTheOneSource:
     def test_every_site_has_a_dev_base_url(self) -> None:
         for deployment in _deployments():
             assert set(_dev_hosts(deployment)["sites"]) == _sites(deployment)
+
+    def test_deployment_sites_name_real_site_projects(self) -> None:
+        # lehrer-core.star serves the mapped site for a deployment with no
+        # site directory of its own, and fails the load on a dangling entry.
+        for deployment in _deployments():
+            mapping = _dev_hosts(deployment).get("deploymentSites", {})
+            assert set(mapping.values()) <= _sites(deployment), deployment.name
+
+    def test_root_apps_are_apps_the_site_builds(self) -> None:
+        # lehrer-core.star routes /<app> on the LMS to the site for each one,
+        # so an entry the site does not build routes to a blank shell.
+        for deployment in _deployments():
+            frontend = deployment / "mfe_slot_config" / "frontend"
+            root_apps = _dev_hosts(deployment).get("rootApps", {})
+            assert set(root_apps) <= _sites(deployment), deployment.name
+            for site, apps in root_apps.items():
+                body = (frontend / site / "site.config.build.tsx").read_text()
+                for app in apps:
+                    assert f'"@openedx/frontend-app-{app}"' in body, (
+                        f"{deployment.name}/{site} lists root app {app} but its "
+                        "build config does not import it"
+                    )
 
     def test_no_site_config_hardcodes_a_hostname(self) -> None:
         for deployment in _deployments():
@@ -1310,6 +1411,26 @@ class TestMITOLSiteProjectsAreServedFromTheLMSHost:
     Deployment-specific, not universal. Vanilla Open edX gives each MFE a host,
     which is what the generic deployment's build config describes.
     """
+
+    def test_lms_hands_site_projects_its_own_origin_at_runtime(self) -> None:
+        # The compiled build carries production origins and the dev build
+        # dev-hosts.json's; the LMS's FRONTEND_SITE_CONFIG replaces both. Any
+        # origin but the LMS's own sends logins somewhere its cookies are not.
+        data = _manifest("configmap-lms.yaml")["data"]
+        assert data["ENABLE_MFE_CONFIG_API"] == "true"
+        site_config = json.loads(data["FRONTEND_SITE_CONFIG"])
+        lms = data["LMS_BASE_URL"]
+        assert site_config["baseUrl"] == lms
+        assert site_config["lmsBaseUrl"] == lms
+        assert site_config["loginUrl"] == f"{lms}/login"
+        assert site_config["logoutUrl"] == f"{lms}/logout"
+
+    def test_dev_base_url_is_the_lms_origin(self) -> None:
+        # lehrer-core.star reads this equality as the sub-path topology and
+        # routes /apps/ on the LMS to the site, as production does.
+        hosts = _dev_hosts(_paths.repo_root() / "deployments/mit-ol")
+        for site, base_url in hosts["sites"].items():
+            assert base_url == hosts["lmsBaseUrl"], site
 
     def test_build_base_url_is_the_lms_origin(self) -> None:
         frontend = _paths.repo_root() / "deployments/mit-ol/mfe_slot_config/frontend"
@@ -1360,7 +1481,7 @@ class TestMFEDevHostnames:
             _paths.repo_root() / "deployments/mit-ol"
         )
         assert hostnames
-        assert set(hostnames.values()) == {"apps.local.openedx.io"}
+        assert set(hostnames.values()) == {"local.openedx.io"}
 
     def test_generic_stays_on_localhost(self) -> None:
         # The generic deployment must not depend on any name resolution.
@@ -1879,3 +2000,31 @@ class TestToolVersions:
     ) -> None:
         self._check(monkeypatch, {**_CURRENT_TOOL_OUTPUT, "tilt": "dev build"})
         assert "UNKNOWN: tilt" in capsys.readouterr().out
+
+
+class TestStartPluginSource:
+    def _tilt_cmd(self, monkeypatch: pytest.MonkeyPatch, **kwargs: Any) -> list[str]:
+        calls: list[tuple[str, ...]] = []
+        for name in (
+            "_warn_on_stale_mariadb_secret_ref",
+            "_warn_on_uncollated_edxapp_database",
+            "_warn_on_stale_loadbalancer_ports",
+        ):
+            monkeypatch.setattr(local_dev, name, lambda: None)
+        monkeypatch.setattr(local_dev, "_cluster_state", lambda: "absent")
+        monkeypatch.setattr(local_dev, "run", lambda *a, **k: calls.append(a))
+        local_dev.start(**kwargs)
+        (cmd,) = calls
+        return list(cmd)
+
+    def test_passes_an_absolute_plugin_source_to_tilt(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        cmd = self._tilt_cmd(monkeypatch, plugin_source="plugins")
+        assert cmd[cmd.index("--plugin-source") + 1] == str(tmp_path / "plugins")
+
+    def test_omits_plugin_source_by_default(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert "--plugin-source" not in self._tilt_cmd(monkeypatch)

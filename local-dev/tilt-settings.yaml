@@ -3,7 +3,7 @@
 # Override any of these values before running `tilt up`.
 #
 # All values here can also be overridden via CLI args:
-#   tilt up -- --deployment-config ../deployments/mit-ol
+#   tilt up -- --deployment-config ../deployments/mit-ol --deployment-name mitxonline
 #
 # Deployment name and release name together must match a cell in the
 # deployment's build_manifest.yaml (release/deployment coordinates).

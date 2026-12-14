@@ -10,7 +10,7 @@ defaults:
   extra_ssh_hosts:
   - github.mit.edu
   extra_npm_packages:
-  - git+https://github.com/verificient/edx-proctoring-proctortrack.git#f0fa9edbd16aa5af5a41ac309d2609e529ea8732
+  - edx-proctoring-proctortrack-v2@2.0.1
 release_python:
   master: '3.12'
   ulmo: '3.11'
@@ -45,7 +45,7 @@ cells:
   - ol-openedx-course-outline-api==0.2.2
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
-  - ol-openedx-sentry==0.6.2
+  - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - ol-social-auth==0.3.1
   - pydantic-settings[yaml]==2.16.3
@@ -73,7 +73,7 @@ cells:
   overrides:
   # Remove once https://github.com/openedx/edx-submissions/pull/366 merges
   - git+https://github.com/mitodl/edx-submissions.git@fix/xqueue-scale-points-earned#egg=edx-submissions
-  - git+https://github.com/verificient/edx-proctoring-proctortrack.git@31c6c9923a51c903ae83760ecbbac191363aa2a2#egg=edx_proctoring_proctortrack
+  - edx-proctoring-proctortrack-v2==2.0.1
   - lxml==6.2.1
   - xmlsec==1.3.18
   - openai==2.54.0
@@ -98,7 +98,7 @@ cells:
   - ol-openedx-logging==0.4.0
   - ol-openedx-git-auto-export==0.15.0
   - ol-openedx-rapid-response-reports==0.6.2
-  - ol-openedx-sentry==0.6.2
+  - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
   - pydantic-settings[yaml]==2.16.3
@@ -137,7 +137,7 @@ cells:
   - ol-openedx-git-auto-export==0.15.0
   - ol-openedx-logging==0.4.0
   - ol-openedx-rapid-response-reports==0.6.2
-  - ol-openedx-sentry==0.6.2
+  - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
   - pydantic-settings[yaml]==2.16.3
@@ -176,7 +176,7 @@ cells:
   - ol-openedx-course-export==0.5.0
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
-  - ol-openedx-sentry==0.6.2
+  - ol-openedx-sentry==0.7.0
   - ol-social-auth==0.3.1
   - openedx-scorm-xblock==19.0.5
   - pydantic-settings[yaml]==2.16.3
@@ -215,7 +215,7 @@ cells:
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
   - ol-openedx-rapid-response-reports==0.6.2
-  - ol-openedx-sentry==0.6.2
+  - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
   - pydantic-settings[yaml]==2.16.3
@@ -266,7 +266,7 @@ cells:
   - ol-openedx-git-auto-export==0.15.0
   - ol-openedx-logging==0.4.0
   - ol-openedx-rapid-response-reports==0.6.2
-  - ol-openedx-sentry==0.6.2
+  - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
   - pydantic-settings[yaml]==2.16.3
@@ -317,7 +317,7 @@ cells:
   - ol-openedx-course-export==0.5.0
   - ol-openedx-course-structure-api==0.3.1
   - ol-openedx-logging==0.4.0
-  - ol-openedx-sentry==0.6.2
+  - ol-openedx-sentry==0.7.0
   - ol-social-auth==0.3.1
   - openedx-scorm-xblock==19.0.5
   - pydantic-settings[yaml]==2.16.3

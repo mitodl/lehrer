@@ -10,9 +10,10 @@
 # ol-infrastructure deploys) has a baseUrl with the *LMS* origin and no port of
 # its own, and would have nothing to derive from.
 #
-# When a site's baseUrl does carry an explicit port, lehrer-core.star checks the
-# two agree: with a host to itself, a dev server listening anywhere other than
-# where the app points is just a broken site.
+# A site with a host of its own has its port in baseUrl, and lehrer-core.star
+# checks the two agree: a dev server listening anywhere other than where the
+# app points is a broken site. A sub-path site's baseUrl carries the LMS's port;
+# lehrer-core.star routes /apps/ on the LMS to this port instead.
 #
 # Ports must stay clear of the ones k3d's loadbalancer binds (see
 # k3d-config.yaml), which it holds for as long as the cluster is up.

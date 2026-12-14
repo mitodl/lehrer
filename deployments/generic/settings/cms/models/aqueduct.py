@@ -810,6 +810,13 @@ class AqueductSettings(BaseSettings):
             "ENUM_NAME_OVERRIDES": {
                 "ContentTypeEnum": ["video/mp4", "video/webm", "video/ogg"],
                 "VideoUploadContentTypeEnum": "cms.djangoapps.contentstore.rest_api.v1.serializers.video_uploads.SUPPORTED_UPLOAD_CONTENT_TYPES",  # noqa: E501
+                "CourseOptimizerStatusEnum": "cms.djangoapps.contentstore.rest_api.v1.course_optimizer_service.RUN_STATES",  # noqa: E501
+                "CourseOptimizerLinkTypeEnum": [
+                    "course_content",
+                    "course_updates",
+                    "handouts",
+                    "custom_pages",
+                ],
             },
             "SWAGGER_UI_DIST": "SIDECAR",
             "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
@@ -852,6 +859,14 @@ class AqueductSettings(BaseSettings):
     VIDEO_DOWNLOAD_RATE_LIMIT: str = Field(
         default="12/hour",
         description=".. setting_name: VIDEO_DOWNLOAD_RATE_LIMIT\n.. setting_default: '12/hour'\n.. setting_description: Per-user rate limit applied to the Studio\nvideo-download endpoint\n(``PUT /api/contentstore/v1/videos/{course_id}/download``). Bounds how\noften a single course author can initiate a multi-video zip download.\nRate format: DRF ``UserRateThrottle`` rate string. See\nhttps://www.django-rest-framework.org/api-guide/throttling/#setting-the-throttling-policy",  # noqa: E501
+    )
+    VIDEO_DOWNLOAD_URL_ALLOW_HTTP: bool = Field(
+        default=False,
+        description=".. toggle_name: VIDEO_DOWNLOAD_URL_ALLOW_HTTP\n.. toggle_default: False\n.. toggle_description: When False (the default), the Studio video-download\nendpoint only fetches video URLs that use HTTPS. Set to True in deployments\nwhose video storage serves plain HTTP, such as a local development\nenvironment. Over plain HTTP the server cannot verify who it is talking to,\nso a DNS record that changes between validation and connection is not\ndetected, and such a record can point the fetch at an internal address,\nincluding the link-local cloud metadata service. Before enabling this, block\noutbound traffic to link-local addresses (169.254.0.0/16, fe80::/10) at the\nnetwork level, or require IMDSv2 (or the equivalent on your cloud), which a\nplain GET cannot satisfy. See VIDEO_DOWNLOAD_URL_ALLOW_PRIVATE_IPS for the\naddress checks.\n.. toggle_implementation: DjangoSetting\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2026-11-19",  # noqa: E501
+    )
+    VIDEO_DOWNLOAD_URL_ALLOW_PRIVATE_IPS: bool = Field(
+        default=False,
+        description=".. toggle_name: VIDEO_DOWNLOAD_URL_ALLOW_PRIVATE_IPS\n.. toggle_default: False\n.. toggle_description: When False (the default), the Studio video-download\nendpoint refuses video URLs on private IP address ranges (RFC 1918: 10.x,\n172.16.x, 192.168.x) as a defense against SSRF attacks: course staff can\nput any URL into a course's video records through course import. Set to\nTrue only in deployments whose video storage is on the same private network\nas the Open edX server. Loopback (127.x), link-local (169.254.x) and cloud\nmetadata addresses remain blocked regardless of this toggle. Hostnames,\nincluding those reached through redirects, are resolved and checked the\nsame way. Operators are also encouraged to enforce network-level egress\nfiltering as a complementary control.\n.. toggle_implementation: DjangoSetting\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2026-11-19",  # noqa: E501
     )
     VIDEO_IMAGE_ASPECT_RATIO: Any = Field(
         default_factory=lambda: 16 / 9.0
@@ -940,13 +955,6 @@ class AqueductSettings(BaseSettings):
         },
     )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     OPENEDX_AUTHZ_COURSE_OVERVIEW_MODEL: Any = Field(
-        default=None,
-        json_schema_extra={
-            "aqueduct_unresolved": True,
-            "aqueduct_plugin": "openedx-authz",
-        },
-    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
-    OPENEDX_AUTHZ_JSON_SCHEMA: Any = Field(
         default=None,
         json_schema_extra={
             "aqueduct_unresolved": True,
@@ -2021,7 +2029,7 @@ class AqueductSettings(BaseSettings):
     EXPIRED_NOTIFICATIONS_DELETE_BATCH_SIZE: int = Field(default=10000)
     FALLBACK_TO_ENGLISH_TRANSCRIPTS: bool = Field(
         default=True,
-        description="At edX it's safe to assume that English transcripts are always available\nThis is not the case for all installations.\nThe default value here and in xmodule/tests/test_video.py should be consistent.",  # noqa: E501
+        description="At edX it's safe to assume that English transcripts are always available\nThis is not the case for all installations.\nThe default value here and in xblocks-core src/xblock_video/tests/test_video.py should be consistent.",  # noqa: E501
     )
     FAVICON_PATH: str = Field(default="images/favicon.ico")
     FAVICON_URL: Any = Field(default=None)  # refine type
@@ -2780,30 +2788,6 @@ class AqueductSettings(BaseSettings):
         default=True,
         description=".. toggle_name: USE_EXTRACTED_ANNOTATABLE_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted annotatable XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
     )
-    USE_EXTRACTED_DISCUSSION_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_DISCUSSION_BLOCK\n.. toggle_default: False\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted Discussion XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_warning: Not production-ready until relevant subtask https://github.com/openedx/edx-platform/issues/34827 is done.\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
-    USE_EXTRACTED_HTML_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_HTML_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted HTML XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
-    USE_EXTRACTED_LTI_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_LTI_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted LTI XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
-    USE_EXTRACTED_POLL_QUESTION_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_POLL_QUESTION_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted poll question XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
-    USE_EXTRACTED_PROBLEM_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_PROBLEM_BLOCK\n.. toggle_default: False\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted Problem XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_warning: Not production-ready until relevant subtask https://github.com/openedx/edx-platform/issues/34827 is done.\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
-    USE_EXTRACTED_VIDEO_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_VIDEO_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted Video XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
     USE_I18N: bool = Field(default=True)
     USE_TZ: bool = Field(default=True)
     VERIFY_STUDENT: Annotated[dict[str, Any], NoDecode] = Field(
@@ -2826,6 +2810,10 @@ class AqueductSettings(BaseSettings):
     )
     WIKI_HELP_URL: str = Field(
         default="https://docs.openedx.org/en/latest/educators/concepts/communication/about_course_wiki.html",  # noqa: E501
+    )
+    WSGI_WARM_UP_SERVICE_AND_FREEZE_GC: bool = Field(
+        default=True,
+        description=".. toggle_name: WSGI_WARM_UP_SERVICE_AND_FREEZE_GC\n.. toggle_implementation: DjangoSetting\n.. toggle_default: True\n.. toggle_description: When True, LMS and Studio web workers load the URLconf and the\nmodulestore classes before they serve their first request, then freeze every object\ncreated during startup (gc.freeze()) so that later garbage collections skip them, and\nmake garbage collection run less often. Set this to False to skip all of that. See\nopenedx/core/lib/wsgi_warmup.py for the details.\n.. toggle_use_cases: open_edx, temporary\n.. toggle_creation_date: 2026-11-28\n.. toggle_target_removal_date: 2027-03-01\n.. toggle_warning: This only applies to WSGI servers that load lms/wsgi.py or\ncms/wsgi.py. It has no effect on Apache deployments that load lms/wsgi_apache_lms.py,\nor on runserver, Celery workers, or management commands.\n.. toggle_tickets: https://github.com/openedx/openedx-platform/issues/39486",  # noqa: E501
     )
     XBLOCK_EXTRA_MIXINS: tuple[Any, ...] = Field(
         default=(),

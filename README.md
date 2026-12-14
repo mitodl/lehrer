@@ -56,10 +56,13 @@ hostname checks entirely when the flag is omitted. For `setup` the flag only
 selects the bootstrap spec whose superuser gets reported — the cluster and the
 Secret are shared — so pass `start` the same one.
 
-Use a deployment-specific config and MFE hot-reload:
+Use a deployment-specific config and MFE hot-reload. `--deployment-name` picks
+the `build_manifest.yaml` cell, and with it the one Site Project the stack
+serves:
 
 ```bash
-lehrer dev start --deployment-config ./deployments/mit-ol --mfe-hot-reload
+lehrer dev start --deployment-config ./deployments/mit-ol \
+  --deployment-name mitxonline --mfe-hot-reload
 ```
 
 Once the stack is up, the port picks the service, so any hostname that
@@ -72,7 +75,16 @@ platform ConfigMaps name it, and Studio's SSO callback is registered for
 |---|---|
 | LMS    | http://localhost:8000 |
 | Studio | http://localhost:8010 (logs in through the LMS) |
+| Course authoring MFE | http://localhost:8010/authoring |
 | notes  | http://localhost:8001 |
+
+Studio's pages live in the course-authoring MFE, which no release yet
+publishes as a frontend-base app, so the Site Projects cannot carry it. The
+standalone stack builds the legacy `frontend-app-authoring` for the
+platform's release (`master`, or `release/<name>`) and serves it at
+`/authoring` on Studio's port, where production serves it too. Dagger caches
+its clone of the source, so the bundle follows upstream only as often as the
+dagger engine's cache is pruned.
 
 Each of those host ports reaches a Traefik entrypoint of its own
 (`local-dev/manifests/traefik-config.yaml`), which k3d wires up when it creates
@@ -82,55 +94,62 @@ host-routed entrypoint where nothing matches, so every request 404s.
 recreate it with `lehrer dev teardown && lehrer dev setup` (this deletes the
 cluster's databases).
 
-#### MFE hot reload
+#### MFEs (Site Projects)
 
-`--mfe-hot-reload` serves the MFEs from host dev servers *instead of* from the
-cluster: the compiled nginx image, Deployment and ingress route are all skipped,
-so nothing is built for a site you are editing live.
+A stack serves one Site Project, the one for its deployment: the site directory
+named after `--deployment-name`, the one `deploymentSites` in
+`mfe_slot_config/frontend/shared/src/dev-hosts.json` maps it to (mit-ol:
+`mitx-staging` uses `mitx`), or the deployment's only site (generic). Where
+the site is served depends on its dev `baseUrl` in that file:
 
-Each site's dev server binds the port declared for it in
-`mfe_slot_config/frontend/dev-ports.yaml`. Keep those clear of the ports k3d's
-loadbalancer binds (`k3d-config.yaml`: 8000, 8001, 8010, 8090) and distinct
-from each other; the Tiltfile refuses to load otherwise. Defaults:
+- **A sub-path of the LMS** (mit-ol). The `baseUrl` is the LMS origin, which is
+  how ol-infrastructure deploys Site Projects: `/apps/<app>/...` on the LMS
+  host serves the site, and its assets live under `/apps/<deployment>-site/`.
+  Local dev routes `/apps/` on the LMS's port (8000) the same way, so open e.g.
+  http://localhost:8000/apps/instructor-dashboard/. Apps a site serves at the
+  LMS root instead (`rootApps` in `dev-hosts.json`, e.g. mitxonline's
+  `/admin-console/` and `/gradebook/`) are routed there too. The compiled
+  build uses the production `PUBLIC_PATH`, so a bundle that only works at `/`
+  fails here too. At startup the site loads `FRONTEND_SITE_CONFIG` from the
+  LMS (`configmap-lms.yaml`), which replaces the origins it was built with
+  (production's, or `dev-hosts.json`'s under hot reload) with the LMS's
+  `localhost:8000`. Use `localhost`, then: that is where you log in.
+- **A host of its own** (generic, vanilla Open edX). The compiled site is at
+  `http://<site>.localhost:8090`, and the hot-reload dev server at its
+  `baseUrl`.
+
+`--mfe-hot-reload` serves the site from a dev server on your machine *instead
+of* from the cluster, so no image is built for a site you are editing live.
+Under the LMS, Traefik reaches it through an ExternalName Service on
+`host.k3d.internal` (`lehrer dev start` enables that in Traefik), and `/ws`
+on the LMS's port carries its reload socket.
+
+The dev server binds the port declared for the site in
+`mfe_slot_config/frontend/dev-ports.yaml`. Keep it clear of the ports k3d's
+loadbalancer binds (`k3d-config.yaml`: 8000, 8001, 8010, 8090); the Tiltfile
+refuses to load otherwise. Defaults:
 
 | Deployment | Site | Dev port | Dev `baseUrl` |
 |---|---|---|---|
 | generic | default    | 8100 | http://localhost:8100 |
-| mit-ol  | mitx       | 8101 | http://apps.local.openedx.io:8101 |
-| mit-ol  | mitxonline | 8102 | http://apps.local.openedx.io:8102 |
-| mit-ol  | xpro       | 8103 | http://apps.local.openedx.io:8103 |
+| mit-ol  | mitx       | 8101 | http://local.openedx.io:8000 (LMS) |
+| mit-ol  | mitxonline | 8102 | http://local.openedx.io:8000 (LMS) |
+| mit-ol  | xpro       | 8103 | http://local.openedx.io:8000 (LMS) |
 
 The port is declared rather than read out of `baseUrl` because the two answer
 different questions: the port is where webpack-dev-server listens on your
 machine, while `baseUrl` is where the browser reaches the app. They coincide
-only when a site gets a host to itself. An MFE served as a **sub-path of the
-LMS** (the topology ol-infrastructure deploys) has a `baseUrl` carrying the LMS
-origin and no port of its own. When `baseUrl` *does* name a port, the Tiltfile
-checks it matches, since a dev server listening anywhere else just serves a
-broken site.
+only when a site has a host to itself, and then the Tiltfile checks they
+match.
 
-Hostnames are a per-deployment setting, declared in
-`mfe_slot_config/frontend/shared/src/dev-hosts.json`:
+Every `site.config.dev.tsx` imports `dev-hosts.json` as
+`@shared/dev-hosts.json`, and both `lehrer dev check` and the Tiltfile read the
+same file, so changing a deployment's local-dev domain is one edit and the
+tooling cannot end up checking something the bundle was not built with.
 
-```json
-{
-  "lmsBaseUrl": "http://local.openedx.io:8000",
-  "sites": {
-    "mitx": "http://apps.local.openedx.io:8101",
-    "mitxonline": "http://apps.local.openedx.io:8102",
-    "xpro": "http://apps.local.openedx.io:8103"
-  }
-}
-```
-
-Every `site.config.dev.tsx` imports that file as `@shared/dev-hosts.json`, and
-both `lehrer dev check` and the Tiltfile read the same file, so changing a
-deployment's local-dev domain is one edit and the tooling cannot end up
-checking something the bundle was not built with.
-
-The defaults need no setup because upstream Open edX publishes
+mit-ol's defaults need no setup because upstream Open edX publishes
 `*.local.openedx.io` as a public A record pointing at `127.0.0.1`. That does
-make hot reload depend on public DNS, so it breaks offline or behind a resolver
+make local dev depend on public DNS, so it breaks offline or behind a resolver
 that filters the name. To check before starting:
 
 ```bash
@@ -140,6 +159,45 @@ lehrer dev check --deployment-config ./deployments/mit-ol
 If a name does not resolve, either map it to `127.0.0.1` in `/etc/hosts` or
 point `dev-hosts.json` at a name that does. A deployment whose production LMS is
 `learn.mit.edu` may prefer a subdomain of it so local dev mirrors production.
+
+To run plugins from a local checkout instead of their pinned releases, point
+`--plugin-source` at a plugin monorepo laid out one package per
+`src/<dir>/pyproject.toml` (open-edx-plugins is):
+
+```bash
+lehrer dev start --deployment-config ./deployments/mit-ol \
+  --deployment-name mitxonline --plugin-source ../open-edx-plugins
+```
+
+Every package the cell pins that the checkout also holds is installed editable
+from it, and the build log names each one it replaced. The rest of the checkout
+is left out, so a plugin the deployment does not run is not registered by
+accident, and a checkout holding none of the cell's packages fails the build.
+Only `src/` is copied into the image, minus `.env` files, virtualenvs and build
+output. Dependencies are not re-resolved: the cell's pinned environment stays
+as it is and only the plugins' code changes, so a plugin change that needs a
+new dependency raises an ImportError until the cell pins it (the build's boot
+check catches that for code Django imports at startup). An edit
+under `src/` rebuilds the platform image; it is not synced into the running
+pods yet. Only the platform build takes `--plugin-source`: `lehrer build
+check`, `build test` and `build test-report` still install the cell's pinned
+releases.
+
+`--plugin-source` reads a directory on your machine, so it cannot build an
+image somewhere else (CI, or a QA deploy) from an unreleased plugin. For that,
+push the plugin branch and temporarily replace the package's pinned line in the
+cell's `packages` in `build_manifest.yaml` with a `git+` requirement:
+
+```yaml
+- git+https://github.com/mitodl/open-edx-plugins@my-branch#subdirectory=src/ol_openedx_chat
+```
+
+Keep `#subdirectory=`: without it pip builds the repository root, which in a
+monorepo is not the package you changed. Do not merge that line, since it pins
+the deployment to a personal branch. The two do not combine: `--plugin-source`
+only replaces requirement lines that start with the package's name, not `git+`
+or URL lines, so a plugin on a `git+` line stays on that branch. Restore the
+pinned line before building with `--plugin-source`.
 
 Secret values are read from the environment (`MYSQL_ROOT_PASSWORD`,
 `DJANGO_SECRET_KEY`, `MONGO_PASSWORD`, `PROVISION_SUPERUSER_PASSWORD`, ...) and
@@ -182,8 +240,8 @@ kubectl --context k3d-lehrer-dev -n openedx exec deploy/cms -- \
 
 The browser queries Meilisearch directly, at `MEILISEARCH_PUBLIC_URL`
 (`http://localhost:7700`, port-forwarded by Tilt). The Libraries V2 pages
-themselves are in the course-authoring MFE, which ol-infrastructure's composed
-stack builds and this standalone one does not.
+themselves are in the course-authoring MFE at
+`http://localhost:8010/authoring`.
 
 > **Existing clusters:** the MariaDB CR used to carry its own root-password
 > Secret, and `spec.rootPasswordSecretKeyRef` is immutable. A cluster created
@@ -572,7 +630,7 @@ deployments/mit-ol/
 ├── mfe_slot_config/
 │   ├── legacy/                  # → --slot-config for webpack MFEs
 │   └── frontend/                # → --site-project for OEP-65 Site Projects
-├── codejail_config/             # → --codejail-config (01-sandbox)
+├── codejail_config/             # → --codejail-config (01-sandbox, codejail_settings.py)
 └── notes_config/                # → --notes-config (env_config.py)
 ```
 
@@ -684,6 +742,19 @@ dagger call codejail build --release-name master \
 ```
 
 The Python version is `--python-version` if given, then the manifest's `release_python` entry for the release when `--build-manifest` is passed, then 3.12 for master and 3.11 for named releases. The sandbox requirements for master come from [openedx/codejail-service `requirements/sandbox`](https://github.com/openedx/codejail-service/tree/main/requirements/sandbox). Named releases (quince through verawood) use the frozen export at the last openedx-platform commit that carried `requirements/edx-sandbox`.
+
+The build patches upstream files in three places, so the image deliberately differs from upstream (see `source_patch_script` in `src/lehrer/core/codejail.py`):
+
+- edx-codejail's `jail_code.py` starts jailed code with `{"CODEJAIL": "1"}` instead of an empty environment, because Debian trixie's sudo segfaults on an empty one. Upstream fix: [openedx/codejail#347](https://github.com/openedx/codejail/pull/347).
+- edx-codejail's `jail_code.py` first kills sandbox processes older than twice the longest `REALTIME`. codejail's time limit kills a run's process group, so processes moved into a new session outlive it and would hold the `NPROC` quota until the container restarts.
+- codejailservice's `code_exec_service.py` treats the `unsafely` request key as optional, because openedx-platform master no longer sends it.
+
+Each patch skips a file that already has the fix and fails the build if the text it replaces has changed. The patches can be removed once the image moves off codejailservice and edx-codejail 4.0.0.
+
+codejailservice's own settings turn off every resource limit, so a deployment sets them in `codejail_config/codejail_settings.py` (see `deployments/generic/codejail_config/codejail_settings.py`). The image loads its `DeploymentConfig` class through `FLASK_APP_SETTINGS`. Two build choices keep those limits workable in Kubernetes:
+
+- The sandbox and service users have fixed UIDs (51873 and 51874). `NPROC` counts every process and thread a UID owns in its user namespace, and codejail applies it before running sudo, so with a common UID such as 1000 the host's processes would count against it. Run the container in its own user namespace (`hostUsers: false` in Kubernetes) so containers on one host don't share the count; the UIDs stay below 65536 to fit in the range Kubernetes maps.
+- The sandbox venv's `sitecustomize.py` sets `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` to 1, since sudo clears the environment. Otherwise numpy starts a thread per node CPU, and `NPROC` and `CPU` count every thread.
 
 ### Building the edx-notes Service
 
@@ -802,7 +873,8 @@ For iterating on slot configs without rebuilding, run the local dev environment
 with MFE hot-reload:
 
 ```bash
-uv run lehrer dev start --deployment-config ./deployments/mit-ol --mfe-hot-reload
+uv run lehrer dev start --deployment-config ./deployments/mit-ol \
+  --deployment-name mitxonline --mfe-hot-reload
 ```
 
 For an OEP-65 Site Project specifically, `mfe watch-site` serves a built Site
@@ -879,6 +951,8 @@ Use directory/file mounting for local sources:
 
 - Pass `--source` for a local edx-platform checkout
 - Pass `--theme-source` for a local theme directory
+- Pass `--plugin-source` for a local plugin monorepo, installed editable in
+  place of the cell's pinned plugins of the same name
 - Pass `--pip-package-lists`, `--pip-package-overrides`, `--custom-settings` as directories
 
 Use `lehrer build platform` (or `dagger call platform build-platform`) for a

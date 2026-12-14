@@ -5,11 +5,11 @@
 #
 #   lehrer dev setup     # create the k3d cluster + bootstrap secrets (once)
 #   lehrer dev start     # tilt up (this file)
-#   lehrer dev start --deployment-config ../deployments/mit-ol --mfe-hot-reload
+#   lehrer dev start --deployment-config ../deployments/mit-ol --deployment-name mitxonline --mfe-hot-reload
 #   lehrer dev stop      # tilt down
 #
 # It can still be invoked directly for debugging:
-#   tilt up --file local-dev/Tiltfile -- --deployment-config ../deployments/mit-ol
+#   tilt up --file local-dev/Tiltfile -- --deployment-config ../deployments/mit-ol --deployment-name mitxonline
 #
 # Prerequisites: run `lehrer dev setup` first to create the k3d cluster and
 # bootstrap secrets.
@@ -35,6 +35,10 @@ config.define_string(
 config.define_bool(
     "mfe-hot-reload",
     usage="Also start watch_site hot-reload dev servers for MFEs (default: false)",
+)
+config.define_string(
+    "plugin-source",
+    usage="Plugin monorepo checkout to install editable in place of the cell's pinned plugins (default: none)",
 )
 
 cfg = config.parse()
@@ -63,4 +67,5 @@ setup({
     "release_name":    cfg.get("release-name") or "master",
     "deploy_name":     cfg.get("deployment-name") or "generic",
     "settings_ns":     cfg.get("settings-namespace") or "generic",
+    "plugin_source":   cfg.get("plugin-source") or "",
 })
