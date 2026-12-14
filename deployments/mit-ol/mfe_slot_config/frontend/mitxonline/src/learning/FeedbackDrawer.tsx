@@ -16,6 +16,14 @@ export interface MITOLFeedbackConfig {
 	csrfPrimeUrl: string;
 }
 
+/** The feedback drawer's settings, or undefined when the site does not set them. */
+export const useFeedbackConfig = (): MITOLFeedbackConfig | undefined => {
+	const { commonAppConfig } = useSiteConfig();
+	return (commonAppConfig as Record<string, unknown>).mitolFeedback as
+		| MITOLFeedbackConfig
+		| undefined;
+};
+
 type FeedbackInit = (
 	config: Record<string, unknown>,
 	options: { container: HTMLElement },
@@ -76,15 +84,13 @@ const readEnrichment = (
  * sidebar beside AskTIM. Port of legacy/FeedbackDrawerSlot.jsx.
  */
 const FeedbackDrawer: FC<{
+	config: MITOLFeedbackConfig;
 	courseId: string;
 	sequenceId: string;
 	unitId: string;
 	messageOrigin: string;
 	onClose: () => void;
-}> = ({ courseId, sequenceId, unitId, messageOrigin, onClose }) => {
-	const { commonAppConfig } = useSiteConfig();
-	const feedbackConfig = (commonAppConfig as Record<string, unknown>)
-		.mitolFeedback as MITOLFeedbackConfig | undefined;
+}> = ({ config: feedbackConfig, courseId, sequenceId, unitId, messageOrigin, onClose }) => {
 	const queryClient = useQueryClient();
 	const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -96,7 +102,7 @@ const FeedbackDrawer: FC<{
 	onCloseRef.current = onClose;
 
 	useEffect(() => {
-		if (!containerRef.current || !feedbackConfig) return undefined;
+		if (!containerRef.current) return undefined;
 		let isMounted = true;
 		let instance: { unmount: () => void } | null = null;
 		loadBundle()

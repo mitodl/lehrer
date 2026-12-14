@@ -4,7 +4,7 @@ import { useSidebar } from "@openedx/frontend-app-learning";
 
 import AIDrawerManagerSidebar from "@shared/ai-drawer/AIDrawerManagerSidebar";
 
-import FeedbackDrawer from "./FeedbackDrawer";
+import FeedbackDrawer, { useFeedbackConfig } from "./FeedbackDrawer";
 
 const AI_DRAWER_OPEN_MESSAGES = [
 	"smoot-design::ai-drawer-open",
@@ -95,6 +95,7 @@ const AuxiliarySidebarLayout: FC = () => {
 		useSidebar();
 	const { lmsBaseUrl } = useSiteConfig();
 	const messageOrigin = useMemo(() => new URL(lmsBaseUrl).origin, [lmsBaseUrl]);
+	const feedbackConfig = useFeedbackConfig();
 
 	const [showAIDrawer, setShowAIDrawer] = useState(false);
 	const [showFeedback, setShowFeedback] = useState(false);
@@ -108,7 +109,7 @@ const AuxiliarySidebarLayout: FC = () => {
 			if (type && AI_DRAWER_OPEN_MESSAGES.includes(type)) {
 				setShowAIDrawer(true);
 				setShowFeedback(false);
-			} else if (type === FEEDBACK_OPEN_MESSAGE) {
+			} else if (type === FEEDBACK_OPEN_MESSAGE && feedbackConfig) {
 				setShowFeedback(true);
 				setShowAIDrawer(false);
 			} else {
@@ -118,7 +119,7 @@ const AuxiliarySidebarLayout: FC = () => {
 		};
 		window.addEventListener("message", onMessage);
 		return () => window.removeEventListener("message", onMessage);
-	}, [messageOrigin, currentSidebar, toggleSidebar]);
+	}, [messageOrigin, feedbackConfig, currentSidebar, toggleSidebar]);
 
 	// Opening a sidebar panel closes both drawers.
 	useEffect(() => {
@@ -160,19 +161,22 @@ const AuxiliarySidebarLayout: FC = () => {
 			<div ref={aiWrapperRef} className={wrapperClass(showAIDrawer)} aria-hidden={!showAIDrawer}>
 				<AIDrawerManagerSidebar />
 			</div>
-			<div
-				ref={feedbackWrapperRef}
-				className={wrapperClass(showFeedback)}
-				aria-hidden={!showFeedback}
-			>
-				<FeedbackDrawer
-					courseId={courseId}
-					sequenceId={sequenceId}
-					unitId={unitId}
-					messageOrigin={messageOrigin}
-					onClose={() => setShowFeedback(false)}
-				/>
-			</div>
+			{feedbackConfig && (
+				<div
+					ref={feedbackWrapperRef}
+					className={wrapperClass(showFeedback)}
+					aria-hidden={!showFeedback}
+				>
+					<FeedbackDrawer
+						config={feedbackConfig}
+						courseId={courseId}
+						sequenceId={sequenceId}
+						unitId={unitId}
+						messageOrigin={messageOrigin}
+						onClose={() => setShowFeedback(false)}
+					/>
+				</div>
+			)}
 		</>
 	);
 };

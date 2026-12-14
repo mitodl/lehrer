@@ -6,7 +6,9 @@ const OUTPUT_DIR = "static/smoot-design";
 
 // smoot-design's exports map does not expose dist/bundles, so find the package
 // root from its main entry instead of resolving the files themselves.
-// TODO: resolve "@mitodl/smoot-design/bundles/*" once smoot-design exports it.
+// TODO: once smoot-design exports "./bundles/*", take the directory of
+// require.resolve("@mitodl/smoot-design/bundles/aiDrawerManager.es.js").
+// (A pattern export maps files only, so the directory itself won't resolve.)
 const smootBundlesDir = () => {
 	let dir = path.dirname(require.resolve("@mitodl/smoot-design"));
 	while (!fs.existsSync(path.join(dir, "package.json"))) {
