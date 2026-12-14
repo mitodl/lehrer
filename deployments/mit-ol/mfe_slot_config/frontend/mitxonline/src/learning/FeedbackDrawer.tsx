@@ -19,7 +19,7 @@ export interface MITOLFeedbackConfig {
 /** The feedback drawer's settings, or undefined when the site does not set them. */
 export const useFeedbackConfig = (): MITOLFeedbackConfig | undefined => {
 	const { commonAppConfig } = useSiteConfig();
-	return (commonAppConfig as Record<string, unknown>).mitolFeedback as
+	return (commonAppConfig as Record<string, unknown> | undefined)?.mitolFeedback as
 		| MITOLFeedbackConfig
 		| undefined;
 };
