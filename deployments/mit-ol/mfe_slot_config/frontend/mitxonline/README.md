@@ -62,12 +62,14 @@ frontend/
 | Legacy file | OEP-65 equivalent | Status |
 |---|---|---|
 | `../legacy/Footer.jsx` | `src/Footer.tsx` | Moved to shared: `shared/src/footer/index.tsx` |
-| `../legacy/learning-mfe-config.env.jsx` | plugin slot entries in `site.config.build.tsx` | HIDE operations completed; custom widgets blocked on frontend-app-learning |
+| `../legacy/learning-mfe-config.env.jsx` | `src/learning/index.tsx` (`createMITxOnlineLearningApp`) | Complete — breadcrumbs and unit tab strip, outline sidebar and triggers removed, certificate status hidden, unit title arrows hidden in `mitxonline.scss` |
 | `../legacy/mitxonline/common-mfe-config.env.jsx` | environment-specific config in `site.config.build.tsx` | Complete — Header apps, custom user menu overrides (Dashboard item narrow-viewport only, as in legacy), UAI title-only course info, and dashboard routing verified |
 | `../legacy/mitx/common-mfe-config.env.jsx` | separate Site Project or runtime config | Complete — custom Header application injected |
 | `../legacy/mitx-staging/common-mfe-config.env.jsx` | separate Site Project or runtime config | Complete — maps to mitx Site Project config |
 | `../legacy/AIDrawerManagerSidebar.jsx` | `src/AIDrawerManagerSidebar.tsx` | Complete — `shared/src/ai-drawer/AIDrawerManagerSidebar.tsx` fully typed and migrated |
-| `../legacy/SidebarAIDrawerCoordinator.jsx` | `src/SidebarAIDrawerCoordinator.tsx` | Documented typescript stub created in shared (blocked on frontend-app-learning) |
+| `../legacy/SidebarAIDrawerCoordinator.jsx` | `src/learning/AuxiliarySidebarLayout.tsx` | Complete — layout of Learning's auxiliary sidebar slot |
+| `../legacy/FeedbackDrawerSlot.jsx`, `feedbackBundle.js`, `useFeedbackEnrichment.js` | `src/learning/FeedbackDrawer.tsx` | Complete — settings from `commonAppConfig.mitolFeedback` at runtime |
+| `../legacy/ResponsiveCourseTabs.jsx` | `src/course-tabs/` | Complete — replaces the shell's course bar tab strip |
 | `../legacy/mitxonline-styles.scss` | CSS override via frontend-base theme API (verify) | Complete — loaded dynamically using `createStyleOverrideApp` from `shared/src/styles/` |
 | `../legacy/mitx-styles.scss` | CSS override via frontend-base theme API (verify) | Complete — loaded dynamically using `createStyleOverrideApp` from `shared/src/styles/` |
 

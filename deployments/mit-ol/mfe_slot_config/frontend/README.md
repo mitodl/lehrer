@@ -15,8 +15,8 @@ frontend/
 │       ├── footer/      ← createMITOLFooterApp()
 │       ├── header/      ← createMITxOnlineHeaderApp(), createMITxHeaderApp(), createXProHeaderApp()
 │       ├── styles/      ← mitxonline.scss, mitx.scss (imported directly by each site config)
-│       ├── utils/       ← courseContext helpers
-│       └── ai-drawer/   ← AIDrawerManagerSidebar, SidebarAIDrawerCoordinator stubs
+│       ├── utils/       ← courseContext, route mounting and smoot-design bundle helpers
+│       └── ai-drawer/   ← AIDrawerManagerSidebar (AskTIM)
 ├── mitxonline/          ← MIT OpenLearning (master branch, latest frontend-base)
 ├── mitx/                ← MITx + MITx-Staging (named releases, same build artifact)
 └── xpro/                ← MIT xPRO (named releases, MARKETING_SITE_BASE_URL nav model)
@@ -90,9 +90,13 @@ Currently contains:
 - `styles/mitxonline.scss` — mitxonline theme overrides (imported directly in each `site.config.*.tsx`)
 - `styles/mitx.scss` — mitx theme overrides (scaffold)
 - `utils/courseContext.ts` — URL/course-context detection helpers
+- `utils/apps.ts` — `wrapWithAppsPath()`, and `withRootPath()` to mount an app at another top-level path
+- `utils/smootBundles.ts` — URL of a smoot-design prebuilt bundle a site copies into `static/smoot-design/`
 - `ai-drawer/AIDrawerManagerSidebar.tsx` — fully typed AI drawer sidebar wrapper
-- `ai-drawer/SidebarAIDrawerCoordinator.tsx` — stub, blocked on `frontend-app-learning` migration
-- `course-tabs/ResponsiveCourseTabs.tsx` — stub, blocked on `frontend-app-learning` migration
+
+Code that imports a mitxonline-only package (Learning, Discussions,
+Communications) lives in `mitxonline/src/`, not here: every Site Project
+type-checks all of `shared/src`, and mitx and xpro do not install those packages.
 
 ## Module libraries wired in
 
@@ -101,6 +105,9 @@ Currently contains:
 | mitxonline | `@openedx/frontend-app-instructor-dashboard` | `^2.0.0-alpha` |
 | mitxonline | `@openedx/frontend-app-admin-console` | `^1.0.0-alpha.6` |
 | mitxonline | `@openedx/frontend-app-gradebook` | `^2.0.0-alpha.4` |
+| mitxonline | `@openedx/frontend-app-learning` | `^1.0.0-alpha.6` |
+| mitxonline | `@openedx/frontend-app-discussions` | `^1.0.0-alpha.1` |
+| mitxonline | `@openedx/frontend-app-communications` | `^1.0.0-alpha.2` |
 | mitx | `@openedx/frontend-app-instructor-dashboard` | `1.x` |
 | xpro | `@openedx/frontend-app-instructor-dashboard` | `1.x` |
 
@@ -111,6 +118,17 @@ Site Project at those paths. These are the same URLs the legacy MFEs used, so th
 LMS settings that link to them (`ADMIN_CONSOLE_MICROFRONTEND_URL`,
 `WRITABLE_GRADEBOOK_URL`) do not change. Both require frontend-base 2.x, so they
 stay legacy builds on the Verawood-line Site Projects (mitx, xpro).
+
+Learning, Discussions and Communications are mounted at the root too, at the
+legacy MFEs' paths: Learning's `learning` route is renamed `learn` and
+Discussions' `discussions` is renamed `discuss` (`withRootPath`), so
+`LEARNING_MICROFRONTEND_URL`, `DISCUSSIONS_MICROFRONTEND_URL` and every
+bookmarked URL keep working. Communications already ships at
+`/communications/courses/:courseId/bulk_email`. The mitxonline site also copies
+`@mitodl/smoot-design`'s prebuilt bundles (AskTIM, the feedback drawer, the
+contact-us launcher) into `static/smoot-design/` with `smoot-bundles-plugin.js`,
+which its `webpack.config.build.js` and `webpack.config.dev.js` add to
+frontend-base's own config.
 
 ### Version lines
 

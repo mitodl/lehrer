@@ -247,6 +247,20 @@ const MITxOnlineCourseInfo: FC = () => {
 	const { data } = useInstructorDashboardCourseInfo(courseId);
 	if (!data) return null;
 	const { org = "", courseNumber = "", displayName = "" } = data;
+	return (
+		<CourseInfoLockup org={org} courseNumber={courseNumber} title={displayName} />
+	);
+};
+
+/**
+ * The header's course lockup: org and number over the title, or the title alone
+ * on UAI courses. Shared by every app whose course-info widget we replace.
+ */
+export const CourseInfoLockup: FC<{
+	org: string;
+	courseNumber: string;
+	title: string;
+}> = ({ org, courseNumber, title }) => {
 	const showCourseNumber = isMITxOnlineCourse();
 	return (
 		// Legacy's markup, including the 7px nudge that lands the single line
@@ -260,7 +274,7 @@ const MITxOnlineCourseInfo: FC = () => {
 			{/* No `font-weight-bold`: legacy neutralises it in SCSS, but Paragon sits
 			    in a cascade layer here, so that override loses and the title came
 			    out bold. */}
-			<span className="d-block m-0 course-title">{displayName}</span>
+			<span className="d-block m-0 course-title">{title}</span>
 		</div>
 	);
 };
