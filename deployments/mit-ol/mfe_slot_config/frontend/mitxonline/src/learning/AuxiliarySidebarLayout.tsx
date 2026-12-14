@@ -135,6 +135,9 @@ const AuxiliarySidebarLayout: FC = () => {
 	showAIDrawerRef.current = showAIDrawer;
 	const previousUnitIdRef = useRef(unitId);
 	useEffect(() => {
+		// Passing through no unit (a sequence URL redirecting to its first unit)
+		// is not a unit change, so compare against the last real unit.
+		if (!unitId) return;
 		if (previousUnitIdRef.current && previousUnitIdRef.current !== unitId) {
 			if (showAIDrawerRef.current) {
 				window.postMessage({ type: AI_DRAWER_CLOSE_MESSAGE }, messageOrigin);
