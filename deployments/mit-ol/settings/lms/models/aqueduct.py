@@ -2661,6 +2661,10 @@ class AqueductSettings(BaseSettings):
         default="UTC", description="Locale/Internationalization"
     )
     CELERY_TRACK_STARTED: bool = Field(default=True, description="Events configuration")
+    CELERY_WORKER_WARM_UP_AND_FREEZE_GC: bool = Field(
+        default=True,
+        description=".. toggle_name: CELERY_WORKER_WARM_UP_AND_FREEZE_GC\n.. toggle_implementation: DjangoSetting\n.. toggle_default: True\n.. toggle_description: When True, a Celery worker's main process builds the URL reverse-lookup\ntable and loads the modulestore classes once it has loaded the application, then freezes every\nobject created so far (gc.freeze()) so that later garbage collections skip them. It does this\nbefore it starts its pool, so every pool process forked from it inherits it, and keeps sharing\nthe frozen objects' memory with it instead of copying it. Set this to False to skip all of that.\nSee openedx/core/lib/celery/worker_warmup.py for the details.\n.. toggle_use_cases: open_edx, temporary\n.. toggle_creation_date: 2026-11-30\n.. toggle_target_removal_date: 2027-03-01\n.. toggle_warning: This only applies to ``celery worker`` processes. It has no effect on web\nservers, management commands, ``celery beat``, or tasks run eagerly. Pool processes that\naren't forked from the main process (worker_pool_start_method = \"spawn\") don't inherit it.\n.. toggle_tickets: https://github.com/openedx/openedx-platform/issues/39517",  # noqa: E501
+    )
     CERTIFICATES_HTML_VIEW: bool = Field(
         default=False,
         description=".. toggle_name: CERTIFICATES_HTML_VIEW\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: Set to True to enable course certificates on your instance of Open edX.\n.. toggle_warning: You must enable this feature flag in both Studio and the LMS and complete the configuration tasks\ndescribed here:\nhttps://docs.openedx.org/en/latest/site_ops/install_configure_run_guide/configuration/enable_certificates.html  pylint: disable=line-too-long,useless-suppression\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2015-03-13\n.. toggle_target_removal_date: None\n.. toggle_tickets: https://github.com/openedx/edx-platform/pull/7113",  # noqa: E501
@@ -4009,10 +4013,6 @@ class AqueductSettings(BaseSettings):
         description="The space is required for space-dependent languages like Arabic and Farsi.\nHowever, backward compatibility with Ficus older releases is still maintained (space is still not valid)\nin the AccountCreationForm and the user_api through the ENABLE_UNICODE_USERNAME feature flag.",  # noqa: E501
     )
     USERNAME_REPLACEMENT_WORKER: str = Field(default="REPLACE WITH VALID USERNAME")
-    USE_EXTRACTED_ANNOTATABLE_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_ANNOTATABLE_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted annotatable XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
     USE_I18N: bool = Field(default=True)
     USE_TZ: bool = Field(default=True)
     VERIFY_STUDENT: Annotated[dict[str, Any], NoDecode] = Field(
