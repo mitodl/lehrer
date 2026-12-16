@@ -711,6 +711,7 @@ class OpenedxPlatform:
         apt_packages = [
             "curl",
             "default-libmysqlclient-dev",
+            "ffmpeg",
             "gettext",
             "gfortran",
             "git",
