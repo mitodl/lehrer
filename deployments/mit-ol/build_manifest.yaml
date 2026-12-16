@@ -56,6 +56,7 @@ cells:
   - ol-openedx-lti-utilities==0.2.1
   - ol-openedx-events-handler==0.6.1
   - ol-openedx-course-sync
+  - ol-openedx-course-utilities==0.1.0
   - ol-openedx-uai-content-customization==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
   - opentelemetry-distro
