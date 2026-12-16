@@ -308,7 +308,7 @@ cells:
   # Keep in step with xpro's edx-platform entry in ol-infrastructure's
   # version_matrix.py. Go back to upstream once release/verawood has the fix.
   platform_repo: https://github.com/mitodl/edx-platform
-  platform_branch: tmacey/backport-39514-verawood
+  platform_branch: xpro/verawood
   theme_repo: https://github.com/mitodl/mitxpro-theme
   theme_branch: verawood
   packages:
