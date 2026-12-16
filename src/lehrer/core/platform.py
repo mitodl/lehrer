@@ -98,6 +98,45 @@ def resolve_node_version(spec: str, available: list[str] | None = None) -> str:
     return _pick_latest_node_version(spec, available)
 
 
+# Keys edx-platform's proctoring worker build expects to find, empty by default.
+_DEFAULT_JS_ENV_EXTRA_CONFIG = {
+    "PROCTORTRACK_CDN_URL": "",
+    "PROCTORTRACK_CONFIG_KEY": "",
+}
+
+
+def build_js_env_extra_config(extra: str | None = None) -> str:
+    """Build the ``JS_ENV_EXTRA_CONFIG`` value for the static asset build.
+
+    edx-platform hands this to webpack's ``DefinePlugin``, which inlines each
+    value as JS source, so every value is itself a JSON-encoded string literal.
+
+    Args:
+        extra: Optional JSON object of plain string values, merged over the
+            defaults. Blank values are dropped. With no extra values the
+            result is identical to the previous hardcoded string, so the asset
+            build cache is unaffected.
+
+    Raises:
+        ValueError: If ``extra`` is not a JSON object of strings.
+    """
+    config = dict(_DEFAULT_JS_ENV_EXTRA_CONFIG)
+    if extra and extra.strip():
+        overrides = json.loads(extra)
+        if not isinstance(overrides, dict) or not all(
+            isinstance(value, str) for value in overrides.values()
+        ):
+            msg = "js_env_extra_config must be a JSON object of string values"
+            raise ValueError(msg)
+        config.update(
+            {key: value.strip() for key, value in overrides.items() if value.strip()}
+        )
+    return json.dumps(
+        {key: json.dumps(value) for key, value in config.items()},
+        separators=(",", ":"),
+    )
+
+
 def _plugin_import_script(plugin_dists: list[str]) -> str:
     """Build the in-container script that smoke-imports each plugin distribution.
 
@@ -1504,6 +1543,7 @@ class OpenedxPlatform:
         container: dagger.Container,
         deployment_name: str,
         settings_namespace: str = "production",
+        js_env_extra_config: str | None = None,
     ) -> dagger.Container:
         """Build and collect static assets
 
@@ -1514,6 +1554,9 @@ class OpenedxPlatform:
                 ``--settings={settings_namespace}.assets`` in collectstatic
                 calls.  Must match the value passed to ``collected()``.
                 Default: ``"production"``.
+            js_env_extra_config: Optional JSON object of string values added
+                to ``JS_ENV_EXTRA_CONFIG``, which webpack compiles into
+                worker bundles (e.g. a proctoring provider's build-time key).
 
         Returns:
             Container with static assets built
@@ -1524,7 +1567,7 @@ class OpenedxPlatform:
             .with_env_variable("NODE_ENV", "prod")
             .with_env_variable(
                 "JS_ENV_EXTRA_CONFIG",
-                '{"PROCTORTRACK_CDN_URL":"\\"\\"","PROCTORTRACK_CONFIG_KEY":"\\"\\""}',
+                build_js_env_extra_config(js_env_extra_config),
             )
         )
 
@@ -1921,6 +1964,7 @@ class OpenedxPlatform:
         verify_boot: bool = True,  # noqa: FBT001, FBT002
         strict_translations: bool = False,  # noqa: FBT001, FBT002
         include_dev_dependencies: bool = False,  # noqa: FBT001, FBT002
+        js_env_extra_config: str | None = None,
     ) -> dagger.Container:
         """Build a complete openedx-platform image
 
@@ -1983,6 +2027,9 @@ class OpenedxPlatform:
                 pre-migration, ``requirements/edx/development.txt``. Default
                 ``False`` for production builds; set ``True`` to build a
                 local-dev image.
+            js_env_extra_config: Optional JSON object of string values added
+                to ``JS_ENV_EXTRA_CONFIG`` for the asset build. See
+                :meth:`build_static_assets`.
 
         Returns:
             Container ready to be deployed
@@ -2186,6 +2233,7 @@ class OpenedxPlatform:
             container,
             deployment_name=deployment_name,
             settings_namespace=settings_namespace,
+            js_env_extra_config=js_env_extra_config,
         )
         # Phase 2: inject aqueduct runtime settings (changes frequently during
         # dev; isolated here so the heavy build_static_assets layer stays cached)
