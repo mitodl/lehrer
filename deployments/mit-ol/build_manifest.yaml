@@ -302,7 +302,13 @@ cells:
   - openedx-forum==0.4.9
 - release: verawood
   deployment: xpro
-  platform_branch: release/verawood
+  # release/verawood plus https://github.com/openedx/openedx-platform/pull/39514
+  # and a follow-up of ours, which repoint course file links at the new run
+  # after a rerun or import.
+  # Keep in step with xpro's edx-platform entry in ol-infrastructure's
+  # version_matrix.py. Go back to upstream once release/verawood has the fix.
+  platform_repo: https://github.com/mitodl/edx-platform
+  platform_branch: xpro/verawood
   theme_repo: https://github.com/mitodl/mitxpro-theme
   theme_branch: verawood
   packages:
