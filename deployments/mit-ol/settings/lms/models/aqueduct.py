@@ -603,6 +603,10 @@ class AqueductSettings(BaseSettings):
         default=False,
         description=".. toggle_name: settings.ENABLE_NEW_BULK_EMAIL_EXPERIENCE\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: When true, replaces the bulk email tool found on the\ninstructor dashboard with a link to the new communications MFE version instead.\nSetting the tool to false will leave the old bulk email tool experience in place.\n.. toggle_use_cases: opt_in\n.. toggle_creation_date: 2022-03-21\n.. toggle_target_removal_date: None\n.. toggle_tickets: 'https://openedx.atlassian.net/browse/MICROBA-1758'",  # noqa: E501
     )
+    ENABLE_OAUTH2_PROVIDER_MANAGEMENT_UI: bool = Field(
+        default=False,
+        description=".. toggle_name: settings.ENABLE_OAUTH2_PROVIDER_MANAGEMENT_UI\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: Mount django-oauth-toolkit's self-service application- and\ntoken-management views (applications/, applications/register/, authorized_tokens/, etc.)\nunder /_o/. These are disabled by default because they are gated by login only, which\nlets any authenticated user register an OAuth2 application (GHSA-877g-9m6g-mqrf). When\nenabled, the views are mounted but restricted to staff users. Operators should normally\nmanage applications through Django admin or /api-admin/ and leave this off.\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2026-12-11\n.. toggle_tickets: https://github.com/openedx/openedx-platform/security/advisories/GHSA-877g-9m6g-mqrf",  # noqa: E501
+    )
     ENABLE_ONE_CLICK_PROGRAM_PURCHASE: bool = Field(
         default=False, description="Enable one click program purchase\nSee LEARNER-493"
     )
