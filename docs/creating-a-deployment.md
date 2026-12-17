@@ -117,6 +117,7 @@ cells) should declare the versions it reads the same way and fail on any other.
 | `extra_ssh_hosts` | `list[str]` | `[]` | Additional SSH hosts beyond `github.com` for `known_hosts` (e.g. `["github.mit.edu"]`) |
 | `packages_to_remove` | `list[str]` | `[]` | Python packages to uninstall after base install |
 | `extra_npm_packages` | `list[str]` | `[]` | Additional npm packages to install (e.g. private git packages) |
+| `extra_apt_packages` | `list[str]` | `[]` | Debian packages your plugins need beyond the ones edx-platform needs (e.g. a binary a plugin shells out to) |
 | `verify_boot` | `bool` | `True` | Run Django system checks for LMS and CMS against the finished image. Set `false` to skip while iterating |
 | `strict_translations` | `bool` | `False` | Fail the build when any tolerated translation step fails, instead of warning and continuing. Covers the plugin/xblock pulls *and* compiles as well as `atlas pull` — every step `_tolerant` wraps. `compilemessages`/`compilejsi18n` are unwrapped and fail the build either way |
 | `include_dev_dependencies` | `bool` | `False` | Also install the cell's development requirements (used by `test`) |

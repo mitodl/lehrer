@@ -119,6 +119,21 @@
           "default": null,
           "title": "Extra Npm Packages"
         },
+        "extra_apt_packages": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extra Apt Packages"
+        },
         "platform_branch": {
           "anyOf": [
             {
@@ -260,6 +275,14 @@
             "type": "string"
           },
           "title": "Extra Npm Packages",
+          "type": "array"
+        },
+        "extra_apt_packages": {
+          "description": "Debian packages the cell's plugins need beyond the ones edx-platform itself needs, e.g. a binary a plugin shells out to.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Extra Apt Packages",
           "type": "array"
         }
       },

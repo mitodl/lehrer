@@ -180,6 +180,7 @@ class _ResolvedCell:
     node_version: str
     packages_to_remove: list[str] = field(default_factory=list)
     extra_npm_packages: list[str] = field(default_factory=list)
+    extra_apt_packages: list[str] = field(default_factory=list)
 
 
 # How much of a failing run's output to quote back. Enough for the pytest
@@ -699,11 +700,14 @@ class OpenedxPlatform:
     def apt_base(
         self,
         python_version: str = "3.11",
+        extra_apt_packages: list[str] | None = None,
     ) -> dagger.Container:
         """Create base Python container with system dependencies
 
         Args:
             python_version: Python version (default: 3.11)
+            extra_apt_packages: Debian packages to install on top of the ones
+                edx-platform itself needs (default: empty list).
 
         Returns:
             Container with Python and apt packages installed
@@ -711,7 +715,6 @@ class OpenedxPlatform:
         apt_packages = [
             "curl",
             "default-libmysqlclient-dev",
-            "ffmpeg",
             "gettext",
             "gfortran",
             "git",
@@ -760,7 +763,14 @@ class OpenedxPlatform:
             .with_env_variable("UV_CONSTRAINT", "/openedx/uv-constraints.txt")
             .with_exec(["apt", "update"])
             .with_exec(
-                ["apt", "install", "-y", "--no-install-recommends"] + apt_packages
+                [
+                    "apt",
+                    "install",
+                    "-y",
+                    "--no-install-recommends",
+                    *apt_packages,
+                    *(extra_apt_packages or []),
+                ]
             )
             .with_exec(["apt", "autoremove", "-y"])
             .with_exec(["apt", "clean"])
@@ -1795,6 +1805,7 @@ class OpenedxPlatform:
             ),
             packages_to_remove=_list_field(packages_to_remove, "packages_to_remove"),
             extra_npm_packages=_list_field(extra_npm_packages, "extra_npm_packages"),
+            extra_apt_packages=_list_field(None, "extra_apt_packages"),
         )
 
     def _python_only_env(
@@ -1825,7 +1836,10 @@ class OpenedxPlatform:
         Returns:
             A container with the workdir set to ``/openedx/edx-platform``.
         """
-        container: dagger.Container = self.apt_base(python_version=cell.python_version)
+        container: dagger.Container = self.apt_base(
+            python_version=cell.python_version,
+            extra_apt_packages=cell.extra_apt_packages,
+        )
         container = self.get_code(
             container,
             edx_platform_git_repo=cell.platform_repo,
@@ -1919,6 +1933,7 @@ class OpenedxPlatform:
         extra_ssh_hosts: list[str] | None = None,
         packages_to_remove: list[str] | None = None,
         extra_npm_packages: list[str] | None = None,
+        extra_apt_packages: list[str] | None = None,
         verify_boot: bool = True,  # noqa: FBT001, FBT002
         strict_translations: bool = False,  # noqa: FBT001, FBT002
         include_dev_dependencies: bool = False,  # noqa: FBT001, FBT002
@@ -1972,6 +1987,8 @@ class OpenedxPlatform:
                 (default: empty list).
             extra_npm_packages: Additional npm packages to install after
                 ``npm clean-install`` (default: empty list).
+            extra_apt_packages: Debian packages the cell's plugins need beyond
+                the ones edx-platform needs (default: empty list).
             verify_boot: Run Django's system checks against the finished image
                 for both services, failing the build if it cannot start
                 (default: True).
@@ -2063,6 +2080,12 @@ class OpenedxPlatform:
                 resolved_npm = cell.resolved("extra_npm_packages", manifest)
                 if resolved_npm is not None:
                     extra_npm_packages = cast("list[str]", resolved_npm)
+        if extra_apt_packages is None:
+            extra_apt_packages = []
+            if cell is not None and manifest is not None:
+                resolved_apt = cell.resolved("extra_apt_packages", manifest)
+                if resolved_apt is not None:
+                    extra_apt_packages = cast("list[str]", resolved_apt)
 
         # Determine Python version: explicit arg > manifest cell/release_python
         # > 3.12-for-master/3.11-otherwise fallback.
@@ -2079,7 +2102,9 @@ class OpenedxPlatform:
         # (npm ~/.npm, pip /tmp artefacts) accumulate here and are discarded
         # when we copy only the three needed directories to the clean base
         # below, following the same multi-stage pattern.
-        deps: dagger.Container = self.apt_base(python_version=python_version)
+        deps: dagger.Container = self.apt_base(
+            python_version=python_version, extra_apt_packages=extra_apt_packages
+        )
         deps = self.get_code(
             deps,
             source=source,
@@ -2119,7 +2144,9 @@ class OpenedxPlatform:
         # ── Clean base ────────────────────────────────────────────────────────
         # Start fresh (equivalent to a multi-stage build's clean base layer).
         # Copy only the built artefacts; npm/uv/pip caches are left behind.
-        container: dagger.Container = self.apt_base(python_version=python_version)
+        container: dagger.Container = self.apt_base(
+            python_version=python_version, extra_apt_packages=extra_apt_packages
+        )
         container = (
             container.with_directory("/openedx/venv", deps.directory("/openedx/venv"))
             .with_directory(
@@ -2422,7 +2449,8 @@ class OpenedxPlatform:
         # Same install path a production build uses, so this gate verifies the
         # real resolution — not a shell reimplementation that can diverge.
         container: dagger.Container = self.apt_base(
-            python_version=resolved.python_version
+            python_version=resolved.python_version,
+            extra_apt_packages=resolved.extra_apt_packages,
         )
         container = self.get_code(
             container,
@@ -2817,7 +2845,8 @@ class OpenedxPlatform:
         # Same install path a production build uses, so the suite runs against
         # the real resolution — not a shell reimplementation that can diverge.
         container: dagger.Container = self.apt_base(
-            python_version=resolved.python_version
+            python_version=resolved.python_version,
+            extra_apt_packages=resolved.extra_apt_packages,
         )
         container = self.get_code(
             container,
