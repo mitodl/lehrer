@@ -268,13 +268,14 @@ class TestRunner:
             monkeypatch.setitem(sys.modules, name, module)
         monkeypatch.setenv("A_ID", "client")
         monkeypatch.setenv("A_ID_SECRET", "secret")  # pragma: allowlist secret
-        monkeypatch.delenv("A_URIS", raising=False)
+        uris = "MITXONLINE_OAUTH_REDIRECT_URIS"
+        monkeypatch.delenv(uris, raising=False)
         spec = _spec(
             oauth_applications=[
                 _app(
                     "upstream",
                     grant_type="authorization-code",
-                    redirect_uris_env="A_URIS",
+                    redirect_uris_env=uris,
                     optional=True,
                 )
             ]
@@ -284,12 +285,24 @@ class TestRunner:
         runner.apply_oauth_applications(spec, None)
         assert written == []
 
-        monkeypatch.setenv("A_URIS", "https://a.example/cb  https://b.example/cb")
+        # Whitespace alone is no callback: skipped, not created without one.
+        monkeypatch.setenv(uris, "  ")
+        runner.check_resolved_collisions(spec, None, ["oauth_applications"])
+        runner.apply_oauth_applications(spec, None)
+        assert written == []
+
+        monkeypatch.setenv(uris, "https://a.example/cb  https://b.example/cb")
         runner.apply_oauth_applications(spec, None)
         assert written[0]["client_id"] == "client"
         assert written[0]["redirect_uris"] == (
             "https://a.example/cb https://b.example/cb"
         )
+
+    def test_redirect_uris_env_is_allowlisted(self) -> None:
+        # The Job's environment carries openedx-secrets, and redirect URIs are
+        # readable in Django admin.
+        with pytest.raises(ValidationError, match="allowlisted"):
+            _spec(oauth_applications=[_app("x", redirect_uris_env="DJANGO_SECRET_KEY")])
 
     def test_a_required_application_fails_when_unset(
         self, monkeypatch: pytest.MonkeyPatch

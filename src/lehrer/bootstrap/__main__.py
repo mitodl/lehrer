@@ -227,7 +227,14 @@ def apply_oauth_applications(spec: BootstrapSpec, settings: Any) -> None:
         client_id = from_env(declared.client_id_env)
         redirect_uris = [resolve(uri, settings) for uri in declared.redirect_uris]
         if declared.redirect_uris_env:
-            redirect_uris += from_env(declared.redirect_uris_env).split()
+            from_variable = from_env(declared.redirect_uris_env).split()
+            if not from_variable:
+                msg = (
+                    f"oauth_applications {declared.name!r}: "
+                    f"{declared.redirect_uris_env} holds no redirect URIs"
+                )
+                raise ValueError(msg)
+            redirect_uris += from_variable
         fields = {
             "name": resolve(declared.name, settings),
             "user": user_model.objects.get(username=declared.user),
