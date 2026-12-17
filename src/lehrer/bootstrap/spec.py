@@ -226,6 +226,30 @@ class OAuthApplication(BaseModel):
     public: bool = Field(
         default=False, description="Public client type; confidential otherwise."
     )
+    redirect_uris_env: str | None = Field(
+        default=None,
+        description=(
+            "Environment variable holding whitespace-separated redirect URIs, "
+            "added to redirect_uris. For a callback that belongs to the "
+            "surrounding deployment rather than this stack, which no LMS "
+            "setting can name."
+        ),
+    )
+    optional: bool = Field(
+        default=False,
+        description=(
+            "Skip the entry when client_id_env, client_secret_env or "
+            "redirect_uris_env is unset or empty, so an install without the "
+            "client it serves does not grow an application nothing uses."
+        ),
+    )
+
+    def supplied(self) -> bool:
+        """Whether every variable the entry reads is set and non-empty."""
+        names = [self.client_id_env, self.client_secret_env]
+        if self.redirect_uris_env:
+            names.append(self.redirect_uris_env)
+        return all(from_env_optional(name) for name in names)
 
     @field_validator("name")
     @classmethod

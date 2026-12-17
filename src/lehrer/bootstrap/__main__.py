@@ -216,15 +216,24 @@ def apply_oauth_applications(spec: BootstrapSpec, settings: Any) -> None:
     application_model = get_application_model()
     user_model = get_user_model()
     for declared in spec.oauth_applications:
+        if declared.optional and not declared.supplied():
+            # Not an error: the client it serves is not part of this install.
+            print(  # noqa: T201
+                f"oauth_applications: skipping {declared.name} "
+                "(credentials or redirect URIs not supplied)",
+                file=sys.stderr,
+            )
+            continue
         client_id = from_env(declared.client_id_env)
+        redirect_uris = [resolve(uri, settings) for uri in declared.redirect_uris]
+        if declared.redirect_uris_env:
+            redirect_uris += from_env(declared.redirect_uris_env).split()
         fields = {
             "name": resolve(declared.name, settings),
             "user": user_model.objects.get(username=declared.user),
             "client_secret": from_env(declared.client_secret_env),
             "authorization_grant_type": declared.grant_type,
-            "redirect_uris": " ".join(
-                resolve(uri, settings) for uri in declared.redirect_uris
-            ),
+            "redirect_uris": " ".join(redirect_uris),
             "client_type": (
                 application_model.CLIENT_PUBLIC
                 if declared.public
@@ -585,6 +594,8 @@ def check_resolved_collisions(
 
     if "oauth_applications" in steps:
         for app in spec.oauth_applications:
+            if app.optional and not app.supplied():
+                continue
             owner = f"oauth_applications {app.name!r}"
             claim("application name", resolve(app.name, settings), owner)
             claim("client ID", from_env(app.client_id_env), owner)

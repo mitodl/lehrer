@@ -232,6 +232,73 @@ class TestRunner:
         with pytest.raises(ValueError, match="client ID"):
             runner.check_resolved_collisions(spec, None, ["oauth_applications"])
 
+    def test_an_optional_application_is_skipped_until_supplied(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        written: list[dict[str, Any]] = []
+
+        def update_or_create(
+            client_id: str, defaults: dict[str, Any]
+        ) -> tuple[None, bool]:
+            written.append({"client_id": client_id, **defaults})
+            return None, True
+
+        application_model = SimpleNamespace(
+            CLIENT_PUBLIC="public",
+            CLIENT_CONFIDENTIAL="confidential",
+            objects=SimpleNamespace(
+                filter=lambda **_: SimpleNamespace(
+                    exclude=lambda **_: SimpleNamespace(exists=lambda: False)
+                ),
+                update_or_create=update_or_create,
+            ),
+        )
+        user_model = SimpleNamespace(
+            objects=SimpleNamespace(get=lambda username: username)
+        )
+        for name, module in {
+            "django.contrib.auth": SimpleNamespace(get_user_model=lambda: user_model),
+            "oauth2_provider.models": SimpleNamespace(
+                get_application_model=lambda: application_model
+            ),
+            "openedx.core.djangoapps.oauth_dispatch.models": SimpleNamespace(
+                ApplicationAccess=None
+            ),
+        }.items():
+            monkeypatch.setitem(sys.modules, name, module)
+        monkeypatch.setenv("A_ID", "client")
+        monkeypatch.setenv("A_ID_SECRET", "secret")  # pragma: allowlist secret
+        monkeypatch.delenv("A_URIS", raising=False)
+        spec = _spec(
+            oauth_applications=[
+                _app(
+                    "upstream",
+                    grant_type="authorization-code",
+                    redirect_uris_env="A_URIS",
+                    optional=True,
+                )
+            ]
+        )
+
+        runner.check_resolved_collisions(spec, None, ["oauth_applications"])
+        runner.apply_oauth_applications(spec, None)
+        assert written == []
+
+        monkeypatch.setenv("A_URIS", "https://a.example/cb  https://b.example/cb")
+        runner.apply_oauth_applications(spec, None)
+        assert written[0]["client_id"] == "client"
+        assert written[0]["redirect_uris"] == (
+            "https://a.example/cb https://b.example/cb"
+        )
+
+    def test_a_required_application_fails_when_unset(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("A_ID", raising=False)
+        spec = _spec(oauth_applications=[_app("x")])
+        with pytest.raises(ValueError, match="A_ID"):
+            runner.check_resolved_collisions(spec, None, ["oauth_applications"])
+
     def test_a_required_token_fails_when_unset(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

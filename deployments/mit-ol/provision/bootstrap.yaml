@@ -92,6 +92,27 @@ oauth_applications:
   - user_id
   skip_authorization: true
 
+# The upstream MIT Open Learning application's API client (MITx Online's
+# OPENEDX_API_CLIENT_ID). On a learner's first enrollment MITx Online logs in
+# to the LMS as that learner and runs an authorization-code grant against
+# /oauth2/authorize with these credentials, which is what creates the
+# learner's LMS account and the tokens it enrolls them with. Without this
+# row the LMS answers 400, MITx Online raises OpenEdxUserMissingError, and
+# the enrollment fails.
+#
+# Optional and inert unless the caller supplies MITXONLINE_OAUTH_REDIRECT_URIS:
+# the callback is on the upstream's host, a property of the surrounding
+# deployment that no LMS setting names. A standalone install has no such
+# upstream, as with the ol-oauth2 provider below.
+- name: mitxonline-api
+  user: edx
+  grant_type: authorization-code
+  client_id_env: MITXONLINE_OAUTH_CLIENT_ID
+  client_secret_env: MITXONLINE_OAUTH_CLIENT_SECRET    # pragma: allowlist secret
+  redirect_uris_env: MITXONLINE_OAUTH_REDIRECT_URIS
+  skip_authorization: true
+  optional: true
+
 third_party_auth_providers:
 # Federated login against an upstream MIT Open Learning application (mitxonline
 # in the composed local-dev cluster), via ol-social-auth's OLOAuth2 backend.
