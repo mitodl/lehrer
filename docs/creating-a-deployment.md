@@ -515,8 +515,9 @@ dagger call platform build-platform \
   --custom-settings ./my-deployment/settings
 ```
 
-No `--extra-ssh-hosts`, no `--packages-to-remove`, no `--extra-npm-packages`
-— this is pure community Open edX with no operator-specific additions.
+No `--extra-ssh-hosts`, no `--packages-to-remove`, no `--extra-npm-packages`,
+no `--extra-apt-packages`. This is pure community Open edX with no
+operator-specific additions.
 
 ---
 
@@ -533,6 +534,7 @@ The key OL-specific parameters are:
 --extra-ssh-hosts '["github.mit.edu"]' \
 --packages-to-remove '["edx-name-affirmation"]' \
 --extra-npm-packages '["git+https://git@github.com/verificient/..."]' \
+--extra-apt-packages '["ffmpeg"]' \
 --translations-repo mitodl/mitxonline-translations
 ```
 

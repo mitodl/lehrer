@@ -1719,6 +1719,7 @@ class OpenedxPlatform:
         node_version: str | None = None,
         packages_to_remove: list[str] | None = None,
         extra_npm_packages: list[str] | None = None,
+        extra_apt_packages: list[str] | None = None,
     ) -> _ResolvedCell:
         """Resolve every build parameter for one cell (see :class:`_ResolvedCell`).
 
@@ -1738,6 +1739,7 @@ class OpenedxPlatform:
             node_version: Node.js version.
             packages_to_remove: Packages to uninstall after the base install.
             extra_npm_packages: Additional npm packages to install.
+            extra_apt_packages: Additional Debian packages to install.
 
         Returns:
             The fully resolved cell parameters.
@@ -1805,7 +1807,7 @@ class OpenedxPlatform:
             ),
             packages_to_remove=_list_field(packages_to_remove, "packages_to_remove"),
             extra_npm_packages=_list_field(extra_npm_packages, "extra_npm_packages"),
-            extra_apt_packages=_list_field(None, "extra_apt_packages"),
+            extra_apt_packages=_list_field(extra_apt_packages, "extra_apt_packages"),
         )
 
     def _python_only_env(
@@ -2379,6 +2381,7 @@ class OpenedxPlatform:
         node_version: str | None = None,
         packages_to_remove: list[str] | None = None,
         extra_npm_packages: list[str] | None = None,
+        extra_apt_packages: list[str] | None = None,
     ) -> str:
         """Verify a build cell's pinned requirements against edx-platform.
 
@@ -2425,6 +2428,7 @@ class OpenedxPlatform:
             node_version: Node.js version (default: 20.18.0).
             packages_to_remove: Python packages to uninstall after base install.
             extra_npm_packages: Additional npm packages to install.
+            extra_apt_packages: Additional Debian packages to install.
 
         Returns:
             The combined stdout of the checks (only reached when all pass).
@@ -2442,6 +2446,7 @@ class OpenedxPlatform:
             node_version=node_version,
             packages_to_remove=packages_to_remove,
             extra_npm_packages=extra_npm_packages,
+            extra_apt_packages=extra_apt_packages,
         )
         pip_package_lists = resolved.pip_package_lists
         pip_package_overrides = resolved.pip_package_overrides
@@ -2512,6 +2517,7 @@ class OpenedxPlatform:
         node_version: str | None = None,
         packages_to_remove: list[str] | None = None,
         extra_npm_packages: list[str] | None = None,
+        extra_apt_packages: list[str] | None = None,
         service: str = "lms",
         test_paths: list[str] | None = None,
         markers: str | None = None,
@@ -2588,6 +2594,7 @@ class OpenedxPlatform:
             node_version: Node.js version (default: 20.18.0).
             packages_to_remove: Python packages to uninstall after base install.
             extra_npm_packages: Additional npm packages to install.
+            extra_apt_packages: Additional Debian packages to install.
             service: ``"lms"`` or ``"cms"`` — which service's suite to run.
             test_paths: pytest target paths/node-ids.  Defaults to the curated
                 smoke subset for ``service`` (or the full tree with ``--full``).
@@ -2642,6 +2649,7 @@ class OpenedxPlatform:
             node_version=node_version,
             packages_to_remove=packages_to_remove,
             extra_npm_packages=extra_npm_packages,
+            extra_apt_packages=extra_apt_packages,
             service=service,
             test_paths=test_paths,
             markers=markers,
@@ -2679,6 +2687,7 @@ class OpenedxPlatform:
         node_version: str | None = None,
         packages_to_remove: list[str] | None = None,
         extra_npm_packages: list[str] | None = None,
+        extra_apt_packages: list[str] | None = None,
         service: str = "lms",
         test_paths: list[str] | None = None,
         markers: str | None = None,
@@ -2731,6 +2740,7 @@ class OpenedxPlatform:
             node_version: See :meth:`test`.
             packages_to_remove: See :meth:`test`.
             extra_npm_packages: See :meth:`test`.
+            extra_apt_packages: See :meth:`test`.
             service: See :meth:`test`.
             test_paths: See :meth:`test`.
             markers: See :meth:`test`.
@@ -2759,6 +2769,7 @@ class OpenedxPlatform:
             node_version=node_version,
             packages_to_remove=packages_to_remove,
             extra_npm_packages=extra_npm_packages,
+            extra_apt_packages=extra_apt_packages,
             service=service,
             test_paths=test_paths,
             markers=markers,
@@ -2791,6 +2802,7 @@ class OpenedxPlatform:
         node_version: str | None,
         packages_to_remove: list[str] | None,
         extra_npm_packages: list[str] | None,
+        extra_apt_packages: list[str] | None,
         service: str,
         test_paths: list[str] | None,
         markers: str | None,
@@ -2837,6 +2849,7 @@ class OpenedxPlatform:
             node_version=node_version,
             packages_to_remove=packages_to_remove,
             extra_npm_packages=extra_npm_packages,
+            extra_apt_packages=extra_apt_packages,
         )
         pip_package_lists = resolved.pip_package_lists
         pip_package_overrides = resolved.pip_package_overrides
