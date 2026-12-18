@@ -30,6 +30,8 @@ cells:
   translations_repo: https://github.com/mitodl/mitxonline-translations
   packages_to_remove:
   - edx-name-affirmation
+  extra_apt_packages:
+  - ffmpeg  # ol-openedx-course-translations dubbing
   theme_repo: https://github.com/mitodl/mitxonline-theme
   theme_branch: main
   packages:
@@ -78,7 +80,8 @@ cells:
   - lxml==6.2.1
   - xmlsec==1.3.18
   - openai==2.54.0
-  - ol-openedx-course-translations
+  # 0.14.0 adds AI dubbing, which needs the ffmpeg above.
+  - ol-openedx-course-translations==0.14.0
   - ol-openedx-auto-select-language
   - ol-openedx-ai-static-translations
 - release: master
