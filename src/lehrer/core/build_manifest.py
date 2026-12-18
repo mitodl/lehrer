@@ -60,6 +60,13 @@ class CellDefaults(BaseModel):
     node_version: str | None = Field(default=None, pattern=NODE_VERSION_PATTERN)
     extra_ssh_hosts: list[str] = Field(default_factory=list)
     extra_npm_packages: list[str] = Field(default_factory=list)
+    extra_apt_packages: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Debian packages the cell's plugins need beyond the ones "
+            "edx-platform itself needs, e.g. a binary a plugin shells out to."
+        ),
+    )
 
 
 class Cell(BaseModel):
@@ -86,6 +93,7 @@ class Cell(BaseModel):
     node_version: str | None = Field(default=None, pattern=NODE_VERSION_PATTERN)
     extra_ssh_hosts: list[str] | None = None
     extra_npm_packages: list[str] | None = None
+    extra_apt_packages: list[str] | None = None
 
     # Cell-only fields — no group-wide default.
     platform_branch: str | None = None

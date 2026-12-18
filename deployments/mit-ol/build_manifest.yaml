@@ -30,6 +30,8 @@ cells:
   translations_repo: https://github.com/mitodl/mitxonline-translations
   packages_to_remove:
   - edx-name-affirmation
+  extra_apt_packages:
+  - ffmpeg  # ol-openedx-course-translations dubbing
   theme_repo: https://github.com/mitodl/mitxonline-theme
   theme_branch: main
   packages:

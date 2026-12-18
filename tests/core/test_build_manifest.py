@@ -109,13 +109,18 @@ class TestResolvedFieldsWellFormed:
         assert version in SUPPORTED_PYTHON_VERSIONS
 
     @pytest.mark.parametrize(("release", "deployment"), MIT_OL_CELLS)
-    def test_packages_to_remove_is_a_list_of_strings(
-        self, mit_ol_manifest: BuildManifest, release: str, deployment: str
+    @pytest.mark.parametrize("field", ["packages_to_remove", "extra_apt_packages"])
+    def test_package_list_field_is_a_list_of_strings(
+        self,
+        mit_ol_manifest: BuildManifest,
+        release: str,
+        deployment: str,
+        field: str,
     ) -> None:
         cell = mit_ol_manifest.resolve_cell(release, deployment)
-        packages_to_remove = cell.resolved("packages_to_remove", mit_ol_manifest)
-        assert isinstance(packages_to_remove, list)
-        assert all(isinstance(pkg, str) for pkg in packages_to_remove)
+        packages = cell.resolved(field, mit_ol_manifest)
+        assert isinstance(packages, list)
+        assert all(isinstance(pkg, str) for pkg in packages)
 
 
 class TestResolvedRespectsExplicitEmptyOverride:
