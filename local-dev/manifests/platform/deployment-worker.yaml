@@ -30,6 +30,9 @@ spec:
         - "--loglevel=info"
         - "--hostname=edx.lms.%%h"
         - "--concurrency=4"
+        # The queues production.py routes LMS tasks to. Without -Q a worker consumes only
+        # CELERY_QUEUES, which omits the ORA workflow queue.
+        - "--queues=edx.lms.core.default,edx.lms.core.high,edx.lms.core.high_mem,edx.lms.core.ora_workflow_update"
         env:
         - name: DJANGO_SETTINGS_MODULE
           value: "lms.envs.aqueduct"
