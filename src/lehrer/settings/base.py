@@ -511,8 +511,8 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
     for queue in settings["ALTERNATE_QUEUES"]:
         settings["CELERY_QUEUES"].setdefault(queue, {})
 
+    _apply_production_aliases(settings, tokens, service)
     if lms:
-        settings["LANGUAGE_DICT"] = dict(settings["LANGUAGES"])
         settings["LANGUAGE_COOKIE_NAME"] = (
             tokens.get("LANGUAGE_COOKIE") or settings["LANGUAGE_COOKIE_NAME"]
         )
@@ -544,8 +544,6 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
             djfs["url_root"] = djfs["url_root"].format(
                 platform_revision=settings["EDX_PLATFORM_REVISION"]
             )
-
-    settings[f"{service.upper()}_SEGMENT_KEY"] = tokens.get("SEGMENT_KEY")
 
     for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
         if settings[key] == "":
@@ -649,8 +647,6 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
         settings[flag] for flag in search_flags
     ):
         settings["SEARCH_ENGINE"] = "search.elastic.ElasticSearchEngine"
-    settings["ELASTIC_SEARCH_CONFIG"] = tokens.get("ELASTIC_SEARCH_CONFIG_ES7", [{}])
-
     video_block = settings["XBLOCK_SETTINGS"].setdefault("VideoBlock", {})
     video_block["licensing_enabled"] = settings["LICENSING"]
     video_block["YOUTUBE_API_KEY"] = settings["YOUTUBE_API_KEY"]
@@ -658,13 +654,6 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
     if lms:
         _apply_lms_field_overrides(settings)
         settings["PROFILE_IMAGE_DEFAULT_FILENAME"] = "images/profiles/default"
-        if settings["ENABLE_LTI_PROVIDER"]:
-            settings["INSTALLED_APPS"].append(
-                "lms.djangoapps.lti_provider.apps.LtiProviderConfig"
-            )
-            settings["AUTHENTICATION_BACKENDS"].append(
-                "lms.djangoapps.lti_provider.users.LtiBackend"
-            )
     elif settings["CUSTOM_COURSES_EDX"]:
         settings["INSTALLED_APPS"].append(
             "openedx.core.djangoapps.ccxcon.apps.CCXConnectorConfig"
@@ -680,6 +669,20 @@ def _production_before_plugins(  # noqa: C901, PLR0912, PLR0915
         settings["MIDDLEWARE"].extend(tokens.get("EXTRA_MIDDLEWARE_CLASSES", []))
     else:
         settings["MIDDLEWARE"].extend(settings["EXTRA_MIDDLEWARE_CLASSES"])
+
+
+def _apply_production_aliases(
+    settings: dict[str, Any], tokens: dict[str, Any], service: Literal["lms", "cms"]
+) -> None:
+    """Apply supplied production aliases while preserving direct settings."""
+    if "LANGUAGES" in tokens:
+        settings["LANGUAGE_DICT"] = dict(settings["LANGUAGES"])
+    if "SEGMENT_KEY" in tokens:
+        settings[f"{service.upper()}_SEGMENT_KEY"] = tokens["SEGMENT_KEY"]
+    if "ELASTIC_SEARCH_CONFIG" not in tokens or "ELASTIC_SEARCH_CONFIG_ES7" in tokens:
+        settings["ELASTIC_SEARCH_CONFIG"] = tokens.get(
+            "ELASTIC_SEARCH_CONFIG_ES7", [{}]
+        )
 
 
 def _apply_cors(settings: dict[str, Any], tokens: dict[str, Any]) -> None:
@@ -757,6 +760,13 @@ def _apply_lms_field_overrides(settings: dict[str, Any]) -> None:
     settings["MODULESTORE_FIELD_OVERRIDE_PROVIDERS"] += (
         "lms.djangoapps.courseware.self_paced_overrides.SelfPacedDateOverrideProvider",
     )
+    if settings["ENABLE_LTI_PROVIDER"]:
+        provider_app = "lms.djangoapps.lti_provider.apps.LtiProviderConfig"
+        provider_backend = "lms.djangoapps.lti_provider.users.LtiBackend"
+        if provider_app not in settings["INSTALLED_APPS"]:
+            settings["INSTALLED_APPS"].append(provider_app)
+        if provider_backend not in settings["AUTHENTICATION_BACKENDS"]:
+            settings["AUTHENTICATION_BACKENDS"].append(provider_backend)
 
 
 def _production_after_plugins(
@@ -885,6 +895,9 @@ class ProductionSettingsMixin(BaseSettings):
     LOG_DIR: str = Field(default="/openedx/data/var/log/edx")
     LOGGING_ENV: str = Field(default="sandbox")
     LOCAL_LOGLEVEL: str = Field(default="INFO")
+
+    AWS_DEFAULT_ACL: str | None = Field(default=None)
+    AWS_BUCKET_ACL: str | None = Field(default=None)
 
     # MongoDB connection scalars — consumed by _derive_doc_store_config to build
     # DOC_STORE_CONFIG (a nested dict that can't arrive cleanly as a single env var).

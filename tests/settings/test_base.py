@@ -25,6 +25,8 @@ from lehrer.settings.base import (
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in (
+        "AWS_DEFAULT_ACL",
+        "AWS_BUCKET_ACL",
         "CACHE_REDIS_DB",
         "CELERY_BROKER_HOSTNAME",
         "CELERY_BROKER_PASSWORD",
@@ -689,6 +691,19 @@ def test_broker_url_is_built_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestS3Acls:
+    @pytest.mark.parametrize("name", ["AWS_DEFAULT_ACL", "AWS_BUCKET_ACL"])
+    def test_private_acl_from_env_reaches_production_defaults(
+        self, monkeypatch: pytest.MonkeyPatch, name: str
+    ) -> None:
+        monkeypatch.setenv(name, "private")
+        model = ProductionSettingsMixin()
+        tokens = {key: getattr(model, key) for key in model.model_fields_set}
+        settings: dict[str, Any] = {}
+        base._apply_s3_acls(settings, tokens, lms=True)
+        assert settings[name] == "private"
+        if name == "AWS_DEFAULT_ACL":
+            assert settings["AWS_BUCKET_ACL"] == "private"
+
     @pytest.mark.parametrize(
         ("lms", "acl"), [(True, "public-read"), (False, "private")]
     )
@@ -770,7 +785,9 @@ class TestLmsFieldOverrides:
         return {
             "CUSTOM_COURSES_EDX": False,
             "INDIVIDUAL_DUE_DATES": False,
+            "ENABLE_LTI_PROVIDER": False,
             "INSTALLED_APPS": [],
+            "AUTHENTICATION_BACKENDS": [],
             "FIELD_OVERRIDE_PROVIDERS": [],
             "MODULESTORE_FIELD_OVERRIDE_PROVIDERS": (),
             "XBLOCK_FIELD_DATA_WRAPPERS": (),
@@ -803,3 +820,60 @@ class TestLmsFieldOverrides:
         assert settings["MODULESTORE_FIELD_OVERRIDE_PROVIDERS"][0].endswith(
             "CustomCoursesForEdxOverrideProvider"
         )
+
+    @pytest.mark.parametrize("already_configured", [False, True])
+    def test_lti_provider_is_registered_once(self, already_configured: bool) -> None:
+        settings = self._settings(ENABLE_LTI_PROVIDER=True)
+        provider_app = "lms.djangoapps.lti_provider.apps.LtiProviderConfig"
+        provider_backend = "lms.djangoapps.lti_provider.users.LtiBackend"
+        if already_configured:
+            settings["INSTALLED_APPS"].append(provider_app)
+            settings["AUTHENTICATION_BACKENDS"].append(provider_backend)
+        base._apply_lms_field_overrides(settings)
+        assert settings["INSTALLED_APPS"].count(provider_app) == 1
+        assert settings["AUTHENTICATION_BACKENDS"].count(provider_backend) == 1
+
+
+class TestProductionAliases:
+    @pytest.mark.parametrize("service", ["lms", "cms"])
+    def test_direct_settings_survive_without_aliases(self, service: Any) -> None:
+        settings = {
+            "ELASTIC_SEARCH_CONFIG": [{"host": "search.example", "port": 9243}],
+            f"{service.upper()}_SEGMENT_KEY": "configured",
+            "LANGUAGE_DICT": {"fr": "French"},
+            "LANGUAGES": [["en", "English"]],
+        }
+        expected = dict(settings)
+        tokens = {key: value for key, value in settings.items() if key != "LANGUAGES"}
+        base._apply_production_aliases(settings, tokens, service)
+        assert settings == expected
+
+    @pytest.mark.parametrize("service", ["lms", "cms"])
+    def test_supplied_aliases_override_direct_settings(self, service: Any) -> None:
+        settings = {
+            "ELASTIC_SEARCH_CONFIG": [{"host": "direct.example"}],
+            f"{service.upper()}_SEGMENT_KEY": "direct",
+            "LANGUAGE_DICT": {"en": "English"},
+            "LANGUAGES": [["fr", "French"]],
+        }
+        tokens = {
+            "ELASTIC_SEARCH_CONFIG_ES7": [{"host": "alias.example"}],
+            "SEGMENT_KEY": "alias",
+            "LANGUAGES": settings["LANGUAGES"],
+        }
+        base._apply_production_aliases(settings, tokens, service)
+        assert settings["ELASTIC_SEARCH_CONFIG"] == [{"host": "alias.example"}]
+        assert settings[f"{service.upper()}_SEGMENT_KEY"] == "alias"
+        assert settings["LANGUAGE_DICT"] == {"fr": "French"}
+
+    def test_explicitly_disabled_segment_key_wins(self) -> None:
+        settings = {"LMS_SEGMENT_KEY": "configured"}
+        base._apply_production_aliases(settings, {"SEGMENT_KEY": None}, "lms")
+        assert settings["LMS_SEGMENT_KEY"] is None
+
+    def test_unconfigured_elasticsearch_keeps_the_production_default(self) -> None:
+        settings: dict[str, Any] = {
+            "ELASTIC_SEARCH_CONFIG": [{"host": "localhost", "port": 9200}]
+        }
+        base._apply_production_aliases(settings, {}, "cms")
+        assert settings["ELASTIC_SEARCH_CONFIG"] == [{}]
