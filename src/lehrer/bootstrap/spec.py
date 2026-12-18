@@ -62,6 +62,15 @@ Django admin can read them, so ``{SECRET_KEY}`` would publish the secret.
 Widening this is a reviewed change to lehrer, not something a spec can do.
 """
 
+REDIRECT_URI_ENV_VARS = frozenset({"MITXONLINE_OAUTH_REDIRECT_URIS"})
+"""Environment variables a spec may read redirect URIs from.
+
+The same reasoning as PLACEHOLDER_SETTINGS: the runner stores the value where
+any Django admin can read it, and the provisioning Job's environment includes
+openedx-secrets, so an arbitrary name would let a spec publish a secret.
+Adding a callback variable is a reviewed change to lehrer.
+"""
+
 
 def _check_placeholders(template: str) -> str:
     """Return ``template`` if every ``{...}`` in it is an allowlisted bare name.
@@ -226,6 +235,51 @@ class OAuthApplication(BaseModel):
     public: bool = Field(
         default=False, description="Public client type; confidential otherwise."
     )
+    redirect_uris_env: str | None = Field(
+        default=None,
+        description=(
+            "Environment variable holding whitespace-separated redirect URIs, "
+            "added to redirect_uris. For a callback that belongs to the "
+            "surrounding deployment rather than this stack, which no LMS "
+            "setting can name."
+        ),
+    )
+    optional: bool = Field(
+        default=False,
+        description=(
+            "Skip the entry when client_id_env, client_secret_env or "
+            "redirect_uris_env is unset or empty, so an install without the "
+            "client it serves does not grow an application nothing uses."
+        ),
+    )
+
+    def supplied(self) -> bool:
+        """Whether every variable the entry reads holds a usable value.
+
+        A redirect URI variable counts only if it holds at least one URI, so
+        a whitespace-only value skips the entry rather than creating an
+        authorization-code application with no callback.
+        """
+        if not all(
+            from_env_optional(name)
+            for name in (self.client_id_env, self.client_secret_env)
+        ):
+            return False
+        if self.redirect_uris_env:
+            return bool((from_env_optional(self.redirect_uris_env) or "").split())
+        return True
+
+    @field_validator("redirect_uris_env")
+    @classmethod
+    def _redirect_uris_env_allowed(cls, value: str | None) -> str | None:
+        if value is not None and value not in REDIRECT_URI_ENV_VARS:
+            msg = (
+                f"redirect_uris_env {value!r} is not one of "
+                f"{', '.join(sorted(REDIRECT_URI_ENV_VARS))}; a spec may only "
+                "read redirect URIs from an allowlisted variable"
+            )
+            raise ValueError(msg)
+        return value
 
     @field_validator("name")
     @classmethod

@@ -133,6 +133,25 @@
           "description": "Public client type; confidential otherwise.",
           "title": "Public",
           "type": "boolean"
+        },
+        "redirect_uris_env": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Environment variable holding whitespace-separated redirect URIs, added to redirect_uris. For a callback that belongs to the surrounding deployment rather than this stack, which no LMS setting can name.",
+          "title": "Redirect Uris Env"
+        },
+        "optional": {
+          "default": false,
+          "description": "Skip the entry when client_id_env, client_secret_env or redirect_uris_env is unset or empty, so an install without the client it serves does not grow an application nothing uses.",
+          "title": "Optional",
+          "type": "boolean"
         }
       },
       "required": [

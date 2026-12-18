@@ -481,9 +481,13 @@ duplication:
   that, since it is the one spec every consumer gets.
 
 Values ending in `_env` name a key of the `openedx-secrets` Secret, never the
-value itself. A row whose env vars are unset skips itself, so a provider or
-token that only makes sense alongside an upstream stays inert in a standalone
-install.
+value itself. A provider or token row whose env vars are unset skips itself,
+so one that only makes sense alongside an upstream stays inert in a standalone
+install. An OAuth application does the same when marked `optional: true`;
+without it, an unset variable fails the run. An application whose callback is
+on the upstream's host can read extra redirect URIs from `redirect_uris_env`,
+limited to the variables in `REDIRECT_URI_ENV_VARS`
+(`src/lehrer/bootstrap/spec.py`), since the value is visible in Django admin.
 
 ---
 

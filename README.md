@@ -310,8 +310,10 @@ unless `--deployment-config` names another), picked with `--steps`:
   `edx` / `edx` superuser (override the password with
   `PROVISION_SUPERUSER_PASSWORD` before `lehrer dev setup`), the DOT OAuth
   Application that LMS↔notes SSO signs its tokens with, the `cms-sso`
-  Application Studio logs in through, and the waffle flags. It re-runs whenever
-  the spec changes.
+  Application Studio logs in through, and the waffle flags. The mit-ol spec
+  adds the `mitxonline-api` Application MITx Online creates learners' LMS
+  accounts through, an optional entry skipped unless the caller sets
+  `MITXONLINE_OAUTH_REDIRECT_URIS`. It re-runs whenever the spec changes.
 - `edxapp-demo-course` runs `demo_course`.
 
 Add users, OAuth clients, flags or migrations to the spec;
