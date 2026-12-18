@@ -120,6 +120,7 @@ cells) should declare the versions it reads the same way and fail on any other.
 | `verify_boot` | `bool` | `True` | Run Django system checks for LMS and CMS against the finished image. Set `false` to skip while iterating |
 | `strict_translations` | `bool` | `False` | Fail the build when any tolerated translation step fails, instead of warning and continuing. Covers the plugin/xblock pulls *and* compiles as well as `atlas pull` — every step `_tolerant` wraps. `compilemessages`/`compilejsi18n` are unwrapped and fail the build either way |
 | `include_dev_dependencies` | `bool` | `False` | Also install the cell's development requirements (used by `test`) |
+| `js_env_extra_config` | `str` (JSON) | `None` | JSON object of string values merged over the default `JS_ENV_EXTRA_CONFIG`, which webpack compiles into worker bundles. Blank values are dropped. MIT OL passes `PROCTORTRACK_PUBLIC_KEY` for mitxonline. See `build_static_assets` |
 
 Parameters marked `None` → cell take their value from the matching
 `build_manifest.yaml` cell when `--build-manifest` is passed. The fallback
@@ -184,6 +185,7 @@ the image. `models/base.py` comes from lehrer's own
 | `container` | `Container` | **required** | Container with translations |
 | `deployment_name` | `str` | **required** | Deployment name for theme compilation |
 | `settings_namespace` | `str` | `"production"` | Django settings sub-package for `--settings=` flag |
+| `js_env_extra_config` | `str` (JSON) | `None` | Extra `JS_ENV_EXTRA_CONFIG` values. Each is encoded as a JS string literal for webpack's `DefinePlugin`; with none, the value is unchanged from the default |
 
 ### `docker_image`
 
