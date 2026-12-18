@@ -14,15 +14,10 @@
 # (`release="verawood"` -> `release/verawood`) or to `branch_override="legacy-mfe"`
 # is insulated and is deliberately not listed.
 #
-# Verified against version_matrix.py @ 2e9f9e609 on 2026-09-28.
+# Verified against version_matrix.py @ 37b7eb62a with ol-infrastructure #7595
+# applied, on 2026-12-14.
 repos:
 - repo: openedx/frontend-app-authoring
-  exposed_deployments: [mitxonline, mitx, mitx-staging]
-- repo: openedx/frontend-app-communications
-  exposed_deployments: [mitxonline, mitx, mitx-staging]
-- repo: openedx/frontend-app-discussions
-  exposed_deployments: [mitxonline, mitx, mitx-staging]
-- repo: openedx/frontend-app-learning
   exposed_deployments: [mitxonline, mitx, mitx-staging]
 - repo: openedx/frontend-app-ora-grading
   exposed_deployments: [mitxonline, mitx, mitx-staging]

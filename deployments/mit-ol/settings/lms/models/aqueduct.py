@@ -144,8 +144,16 @@ class AqueductSettings(BaseSettings):
         default=3600,
         description="cache timeout in seconds for Mobile App Version Upgrade",
     )
-    AUTHN_MICROFRONTEND_DOMAIN: Any = Field(default=None)  # refine type
-    AUTHN_MICROFRONTEND_URL: Any = Field(default=None)  # refine type
+    AUTHN_MICROFRONTEND_DOMAIN: Any = Field(
+        default=None,
+        json_schema_extra={"aqueduct_unresolved": True},
+        description=".. setting_name: AUTHN_MICROFRONTEND_DOMAIN\n.. setting_default: AUTHN_MICROFRONTEND_URL without its scheme, or None when\nAUTHN_MICROFRONTEND_URL is not set\n.. setting_description: AUTHN_MICROFRONTEND_URL without the scheme, used to build the links in\npassword reset and account recovery emails.\nAUTHN_MICROFRONTEND_URL is defined above this setting, so it already has its final value when\nthis one is derived.",  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
+    AUTHN_MICROFRONTEND_URL: Any = Field(
+        default=None,
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: AUTHN_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/authn", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based login and registration pages.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     AUTOMATIC_VERIFY_STUDENT_IDENTITY_FOR_TESTING: bool = Field(
         default=False,
         description="Automatically approve student identity verification attempts\n.. toggle_name: settings.AUTOMATIC_VERIFY_STUDENT_IDENTITY_FOR_TESTING\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: If set to True, then we want to skip posting anything to Software Secure. Bypass posting\nanything to Software Secure if the auto verify feature for testing is enabled. We actually don't even create\nthe message because that would require encryption and message signing that rely on settings.VERIFY_STUDENT\nvalues that aren't set in dev. So we just pretend like we successfully posted and automatically approve student\nidentity verification attempts.\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2013-10-03\n.. toggle_tickets: https://github.com/openedx/edx-platform/pull/1184",  # noqa: E501
@@ -198,14 +206,11 @@ class AqueductSettings(BaseSettings):
         json_schema_extra={"aqueduct_unresolved": True},
         description="We also define a queue for smaller jobs so that large courses don't block\nsmaller emails (see BULK_EMAIL_JOB_SIZE_THRESHOLD setting)",  # noqa: E501
     )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
-    CATALOG_MICROFRONTEND_URL: Any = Field(
-        default=None,
-        description=".. setting_name: CATALOG_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based course catalog page.",  # noqa: E501
-    )  # refine type
     CCX_COACH_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: CCX_COACH_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based CCX Coach app. The CCX Coach\nexperience is served by the Instructor Dashboard MFE; the CCX Coach v2 API uses this to\nbuild absolute tab URLs returned in the course metadata payload.",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: CCX_COACH_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/ccx-coach", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based CCX Coach app. The CCX Coach\nexperience is served by the Instructor Dashboard MFE; the CCX Coach v2 API uses this to\nbuild absolute tab URLs returned in the course metadata payload.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     CCX_MAX_STUDENTS_ALLOWED: int = Field(
         default=200,
         description=".. setting_name: CCX_MAX_STUDENTS_ALLOWED\n.. setting_default: 200\n.. setting_description: Maximum number of students allowed in a CCX (Custom Courses for edX), This is an arbitrary\nhard limit, chosen so that a CCX does not compete with public MOOCs.",  # noqa: E501
@@ -249,8 +254,9 @@ class AqueductSettings(BaseSettings):
     )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     COMMUNICATIONS_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: COMMUNICATIONS_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based communications app.",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: COMMUNICATIONS_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/communications", or None when FRONTEND_SITE_URL is\nnot set\n.. setting_description: Base URL of the micro-frontend-based communications app.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     COMPLETION_BY_VIEWING_DELAY_MS: int = Field(default=5000)
     CONTACT_EMAIL: str = Field(default="info@example.com")
     CONTACT_MAILING_ADDRESS: str = Field(
@@ -602,6 +608,10 @@ class AqueductSettings(BaseSettings):
     ENABLE_NEW_BULK_EMAIL_EXPERIENCE: bool = Field(
         default=False,
         description=".. toggle_name: settings.ENABLE_NEW_BULK_EMAIL_EXPERIENCE\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: When true, replaces the bulk email tool found on the\ninstructor dashboard with a link to the new communications MFE version instead.\nSetting the tool to false will leave the old bulk email tool experience in place.\n.. toggle_use_cases: opt_in\n.. toggle_creation_date: 2022-03-21\n.. toggle_target_removal_date: None\n.. toggle_tickets: 'https://openedx.atlassian.net/browse/MICROBA-1758'",  # noqa: E501
+    )
+    ENABLE_OAUTH2_PROVIDER_MANAGEMENT_UI: bool = Field(
+        default=False,
+        description=".. toggle_name: settings.ENABLE_OAUTH2_PROVIDER_MANAGEMENT_UI\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: Mount django-oauth-toolkit's self-service application- and\ntoken-management views (applications/, applications/register/, authorized_tokens/, etc.)\nunder /_o/. These are disabled by default because they are gated by login only, which\nlets any authenticated user register an OAuth2 application (GHSA-877g-9m6g-mqrf). When\nenabled, the views are mounted but restricted to staff users. Operators should normally\nmanage applications through Django admin or /api-admin/ and leave this off.\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2026-12-11\n.. toggle_tickets: https://github.com/openedx/openedx-platform/security/advisories/GHSA-877g-9m6g-mqrf",  # noqa: E501
     )
     ENABLE_ONE_CLICK_PROGRAM_PURCHASE: bool = Field(
         default=False, description="Enable one click program purchase\nSee LEARNER-493"
@@ -1094,8 +1104,9 @@ class AqueductSettings(BaseSettings):
     )  # refine type
     INSTRUCTOR_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: INSTRUCTOR_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based instructor app.",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: INSTRUCTOR_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/instructor-dashboard", or None when FRONTEND_SITE_URL\nis not set\n.. setting_description: Base URL of the micro-frontend-based instructor app.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     INVOICE_CORP_ADDRESS: str = Field(
         default="Please place your corporate address\nin this configuration",
         description="REGISTRATION CODES DISPLAY INFORMATION SUBTITUTIONS IN THE INVOICE ATTACHMENT",  # noqa: E501
@@ -1356,8 +1367,9 @@ class AqueductSettings(BaseSettings):
     )
     PROFILE_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: PROFILE_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based profile page.\n.. setting_warning: Also set site's ENABLE_PROFILE_MICROFRONTEND and\nlearner_profile.redirect_to_microfrontend waffle flag",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: PROFILE_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/profile/u/", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based profile page.\n.. setting_warning: Also set site\'s ENABLE_PROFILE_MICROFRONTEND and\nlearner_profile.redirect_to_microfrontend waffle flag',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     PROGRAM_CERTIFICATES_ROUTING_KEY: Any = Field(
         default=None,
         json_schema_extra={"aqueduct_unresolved": True},
@@ -1846,8 +1858,9 @@ class AqueductSettings(BaseSettings):
     )
     WRITABLE_GRADEBOOK_URL: Any = Field(
         default=None,
-        description="If running a Gradebook container locally,\nmodify lms/envs/private.py to give it a non-null value",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: WRITABLE_GRADEBOOK_URL\n.. setting_default: FRONTEND_SITE_URL + "/gradebook", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based gradebook.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     XBLOCK_NOAUTH_HANDLER_ALLOWLIST: Annotated[list[Any], NoDecode] = Field(
         default_factory=lambda: [
             "xblock_lti.block.LTIBlock.grade_handler",
@@ -2229,16 +2242,18 @@ class AqueductSettings(BaseSettings):
     # ===== openedx.envs.common =====
     ACCOUNT_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: ACCOUNT_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based account settings page.\n.. setting_warning: Also set site's ENABLE_ACCOUNT_MICROFRONTEND and\naccount.redirect_to_microfrontend waffle flag",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: ACCOUNT_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/account/", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based account settings page.\n.. setting_warning: Also set site\'s ENABLE_ACCOUNT_MICROFRONTEND and\naccount.redirect_to_microfrontend waffle flag',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     ACTIVATION_EMAIL_SUPPORT_LINK: Any = Field(
         default=None, json_schema_extra={"aqueduct_unresolved": True}
     )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     ADMINS: Annotated[list[Any], NoDecode] = Field(default_factory=list)
     ADMIN_CONSOLE_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: ADMIN_CONSOLE_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based admin console page.",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: ADMIN_CONSOLE_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/admin-console", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based admin console page.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     AFFILIATE_COOKIE_NAME: str = Field(
         default="dev_affiliate_id", description="Affiliate cookie tracking"
     )
@@ -2620,6 +2635,11 @@ class AqueductSettings(BaseSettings):
     CALCULATOR_HELP_URL: str = Field(
         default="https://docs.openedx.org/en/latest/educators/how-tos/course_development/exercise_tools/add_calculator.html",  # noqa: E501
     )
+    CATALOG_MICROFRONTEND_URL: Any = Field(
+        default=None,
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: CATALOG_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/catalog", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based course catalog page.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     CELERY_BROKER_HOSTNAME: str = Field(default="")
     CELERY_BROKER_PASSWORD: str | None = Field(
         default=None
@@ -2661,6 +2681,10 @@ class AqueductSettings(BaseSettings):
         default="UTC", description="Locale/Internationalization"
     )
     CELERY_TRACK_STARTED: bool = Field(default=True, description="Events configuration")
+    CELERY_WORKER_WARM_UP_AND_FREEZE_GC: bool = Field(
+        default=True,
+        description=".. toggle_name: CELERY_WORKER_WARM_UP_AND_FREEZE_GC\n.. toggle_implementation: DjangoSetting\n.. toggle_default: True\n.. toggle_description: When True, a Celery worker's main process builds the URL reverse-lookup\ntable and loads the modulestore classes once it has loaded the application, then freezes every\nobject created so far (gc.freeze()) so that later garbage collections skip them. It does this\nbefore it starts its pool, so every pool process forked from it inherits it, and keeps sharing\nthe frozen objects' memory with it instead of copying it. Set this to False to skip all of that.\nSee openedx/core/lib/celery/worker_warmup.py for the details.\n.. toggle_use_cases: open_edx, temporary\n.. toggle_creation_date: 2026-11-30\n.. toggle_target_removal_date: 2027-03-01\n.. toggle_warning: This only applies to ``celery worker`` processes. It has no effect on web\nservers, management commands, ``celery beat``, or tasks run eagerly. Pool processes that\naren't forked from the main process (worker_pool_start_method = \"spawn\") don't inherit it.\n.. toggle_tickets: https://github.com/openedx/openedx-platform/issues/39517",  # noqa: E501
+    )
     CERTIFICATES_HTML_VIEW: bool = Field(
         default=False,
         description=".. toggle_name: CERTIFICATES_HTML_VIEW\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: Set to True to enable course certificates on your instance of Open edX.\n.. toggle_warning: You must enable this feature flag in both Studio and the LMS and complete the configuration tasks\ndescribed here:\nhttps://docs.openedx.org/en/latest/site_ops/install_configure_run_guide/configuration/enable_certificates.html  pylint: disable=line-too-long,useless-suppression\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2015-03-13\n.. toggle_target_removal_date: None\n.. toggle_tickets: https://github.com/openedx/edx-platform/pull/7113",  # noqa: E501
@@ -3009,8 +3033,9 @@ class AqueductSettings(BaseSettings):
     )  # refine type
     DISCUSSIONS_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: DISCUSSIONS_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based discussions page.\n.. setting_warning: Also set site's courseware.discussions_mfe waffle flag.",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: DISCUSSIONS_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/discussions", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based discussions page.\n.. setting_warning: Also set site\'s courseware.discussions_mfe waffle flag.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     DISCUSSION_RATELIMIT: str = Field(default="100/m")
     DISPLAY_COURSE_MODES_ON_DASHBOARD: bool = Field(
         default=True,
@@ -3240,6 +3265,10 @@ class AqueductSettings(BaseSettings):
             "ROOT_PATH": "sandbox",
         },
     )
+    FRONTEND_SITE_URL: Any = Field(
+        default=None,
+        description='.. setting_name: FRONTEND_SITE_URL\n.. setting_default: None\n.. setting_description: Origin (scheme, host and port, no path or trailing slash) of the\nfrontend site that serves the apps built on frontend-base, each under its own path. When\nset, the URL setting of every app the site serves defaults to that app\'s path on the site,\ne.g. LEARNING_MICROFRONTEND_URL to FRONTEND_SITE_URL + "/learning". Setting one of those\nURL settings directly still overrides its default.',  # noqa: E501
+    )  # refine type
     GENERATE_PROFILE_SCORES: bool = Field(
         default=False,
         description="If this is true, random scores will be generated for the purpose of debugging the profile graphs",  # noqa: E501
@@ -3405,14 +3434,16 @@ class AqueductSettings(BaseSettings):
     LEARNER_ENGAGEMENT_PROMPT_FOR_NON_ACTIVE_CONTRACT: str = Field(default="")
     LEARNER_HOME_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: LEARNER_HOME_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based learner home page.",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: LEARNER_HOME_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/learner-dashboard/", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based learner home page. The trailing\nslash is needed for the page to load.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     LEARNER_PROGRESS_PROMPT_FOR_ACTIVE_CONTRACT: str = Field(default="")
     LEARNER_PROGRESS_PROMPT_FOR_NON_ACTIVE_CONTRACT: str = Field(default="")
     LEARNING_MICROFRONTEND_URL: Any = Field(
         default=None,
-        description=".. setting_name: LEARNING_MICROFRONTEND_URL\n.. setting_default: None\n.. setting_description: Base URL of the micro-frontend-based courseware page.",  # noqa: E501
-    )  # refine type
+        json_schema_extra={"aqueduct_unresolved": True},
+        description='.. setting_name: LEARNING_MICROFRONTEND_URL\n.. setting_default: FRONTEND_SITE_URL + "/learning", or None when FRONTEND_SITE_URL is not set\n.. setting_description: Base URL of the micro-frontend-based courseware page, with no trailing\nslash, because other URLs are built by appending to it.',  # noqa: E501
+    )  # DERIVED: reproduce in a @model_validator (conditional/computed value)
     LICENSING: bool = Field(
         default=False,
         description=".. toggle_name: LICENSING\n.. toggle_implementation: DjangoSetting\n.. toggle_default: False\n.. toggle_description: Toggle platform-wide course licensing. The course.license attribute is then used to append\nlicense information to the courseware.\n.. toggle_use_cases: open_edx\n.. toggle_creation_date: 2015-05-14\n.. toggle_tickets: https://github.com/openedx/edx-platform/pull/7315",  # noqa: E501
@@ -4009,10 +4040,6 @@ class AqueductSettings(BaseSettings):
         description="The space is required for space-dependent languages like Arabic and Farsi.\nHowever, backward compatibility with Ficus older releases is still maintained (space is still not valid)\nin the AccountCreationForm and the user_api through the ENABLE_UNICODE_USERNAME feature flag.",  # noqa: E501
     )
     USERNAME_REPLACEMENT_WORKER: str = Field(default="REPLACE WITH VALID USERNAME")
-    USE_EXTRACTED_ANNOTATABLE_BLOCK: bool = Field(
-        default=True,
-        description=".. toggle_name: USE_EXTRACTED_ANNOTATABLE_BLOCK\n.. toggle_default: True\n.. toggle_implementation: DjangoSetting\n.. toggle_description: Enables the use of the extracted annotatable XBlock, which has been shifted to the 'openedx/xblocks-core' repo.\n.. toggle_use_cases: temporary\n.. toggle_creation_date: 2024-11-10\n.. toggle_target_removal_date: 2026-04-10",  # noqa: E501
-    )
     USE_I18N: bool = Field(default=True)
     USE_TZ: bool = Field(default=True)
     VERIFY_STUDENT: Annotated[dict[str, Any], NoDecode] = Field(

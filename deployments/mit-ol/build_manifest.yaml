@@ -30,10 +30,12 @@ cells:
   translations_repo: https://github.com/mitodl/mitxonline-translations
   packages_to_remove:
   - edx-name-affirmation
+  extra_apt_packages:
+  - ffmpeg  # ol-openedx-course-translations dubbing
   theme_repo: https://github.com/mitodl/mitxonline-theme
   theme_branch: main
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
@@ -48,7 +50,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - ol-social-auth==0.3.1
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   - ol-openedx-chat==0.7.1
   - ol-openedx-chat-xblock==0.5.2
@@ -56,6 +58,7 @@ cells:
   - ol-openedx-lti-utilities==0.2.1
   - ol-openedx-events-handler==0.6.1
   - ol-openedx-course-sync
+  - ol-openedx-course-utilities==0.1.0
   - ol-openedx-uai-content-customization==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
   - opentelemetry-distro
@@ -66,7 +69,7 @@ cells:
   - django-extensions
   - setuptools==81.0.0
   - edx-sga==0.31.0
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-rapid-response-reports==0.6.2
   - rapid-response-xblock==0.12.2
@@ -77,7 +80,8 @@ cells:
   - lxml==6.2.1
   - xmlsec==1.3.18
   - openai==2.54.0
-  - ol-openedx-course-translations
+  # 0.14.0 adds AI dubbing, which needs the ffmpeg above.
+  - ol-openedx-course-translations==0.14.0
   - ol-openedx-auto-select-language
   - ol-openedx-ai-static-translations
 - release: master
@@ -86,11 +90,11 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: master
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - edx-sga==0.31.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -101,7 +105,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   - rapid-response-xblock==0.12.2
   - ol-openedx-chat==0.7.1
@@ -126,10 +130,10 @@ cells:
   theme_branch: master
   packages:
   - django-redis==7.0.0
-  - granian==2.8.9
+  - granian==2.8.10
   - edx-sga==0.31.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -140,7 +144,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   - rapid-response-xblock==0.12.2
   - ol-openedx-chat==0.7.1
@@ -164,7 +168,7 @@ cells:
   theme_repo: https://github.com/mitodl/mitxpro-theme
   theme_branch: ulmo
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
@@ -179,7 +183,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - ol-social-auth==0.3.1
   - openedx-scorm-xblock==19.0.5
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - ol-openedx-chat==0.7.1
   - ol-openedx-chat-xblock==0.5.2
   - opentelemetry-api>=1.45.2  # GHSA-xcq7-p3pf-p88h, GHSA-mf5v-w3w3-f6cg
@@ -204,11 +208,11 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -218,7 +222,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   # Held at 0.12.0 while this release loads MathJax 2: 0.12.1+
   # (mitodl/open-edx-plugins#969) reworks rapid.js for MathJax 4 and its
@@ -255,10 +259,10 @@ cells:
   theme_repo: https://github.com/mitodl/mitx-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - edx-sysadmin==0.5.1
-  - invideoquiz-xblock==2.0.0
+  - invideoquiz-xblock==2.0.3
   - nodeenv>=1.7.0
   - ol-openedx-canvas-integration==0.10.1
   - ol-openedx-course-export==0.5.0
@@ -269,7 +273,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - openedx-scorm-xblock==19.0.5
   - pip==26.2
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   # Held at 0.12.0 while this release loads MathJax 2: 0.12.1+
   # (mitodl/open-edx-plugins#969) reworks rapid.js for MathJax 4 and its
@@ -301,11 +305,17 @@ cells:
   - openedx-forum==0.4.9
 - release: verawood
   deployment: xpro
-  platform_branch: release/verawood
+  # release/verawood plus https://github.com/openedx/openedx-platform/pull/39514
+  # and a follow-up of ours, which repoint course file links at the new run
+  # after a rerun or import.
+  # Keep in step with xpro's edx-platform entry in ol-infrastructure's
+  # version_matrix.py. Go back to upstream once release/verawood has the fix.
+  platform_repo: https://github.com/mitodl/edx-platform
+  platform_branch: xpro/verawood
   theme_repo: https://github.com/mitodl/mitxpro-theme
   theme_branch: verawood
   packages:
-  - granian==2.8.9
+  - granian==2.8.10
   - django-redis==7.0.0
   - ol-openedx-git-auto-export==0.15.0
   - edx-sysadmin==0.5.1
@@ -320,7 +330,7 @@ cells:
   - ol-openedx-sentry==0.7.0
   - ol-social-auth==0.3.1
   - openedx-scorm-xblock==19.0.5
-  - pydantic-settings[yaml]==2.16.3
+  - pydantic-settings[yaml]==2.16.4
   - django-aqueduct==0.15.1
   - ol-openedx-chat==0.7.1
   - ol-openedx-chat-xblock==0.5.2
@@ -343,3 +353,9 @@ cells:
   # edx-platform pins 0.4.2 on release/verawood; remove once the pin there
   # reaches 0.4.7.
   - openedx-forum==0.4.9
+  # edx-platform pins 5.0.0 on release/verawood, where the Typesense engine
+  # fails to index large courses with InvalidURL("URL component 'query' too
+  # long"). Fixed in 5.0.1 (https://github.com/openedx/edx-search/pull/263),
+  # with the Typesense "Explore courses" fix; 5.0.2 and 5.0.3 change no
+  # Typesense behaviour. Remove once the pin there reaches 5.0.1.
+  - edx-search==5.0.3

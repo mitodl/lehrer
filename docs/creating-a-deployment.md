@@ -117,9 +117,11 @@ cells) should declare the versions it reads the same way and fail on any other.
 | `extra_ssh_hosts` | `list[str]` | `[]` | Additional SSH hosts beyond `github.com` for `known_hosts` (e.g. `["github.mit.edu"]`) |
 | `packages_to_remove` | `list[str]` | `[]` | Python packages to uninstall after base install |
 | `extra_npm_packages` | `list[str]` | `[]` | Additional npm packages to install (e.g. private git packages) |
+| `extra_apt_packages` | `list[str]` | `[]` | Debian packages your plugins need beyond the ones edx-platform needs (e.g. a binary a plugin shells out to) |
 | `verify_boot` | `bool` | `True` | Run Django system checks for LMS and CMS against the finished image. Set `false` to skip while iterating |
 | `strict_translations` | `bool` | `False` | Fail the build when any tolerated translation step fails, instead of warning and continuing. Covers the plugin/xblock pulls *and* compiles as well as `atlas pull` — every step `_tolerant` wraps. `compilemessages`/`compilejsi18n` are unwrapped and fail the build either way |
 | `include_dev_dependencies` | `bool` | `False` | Also install the cell's development requirements (used by `test`) |
+| `js_env_extra_config` | `str` (JSON) | `None` | JSON object of string values merged over the default `JS_ENV_EXTRA_CONFIG`, which webpack compiles into worker bundles. Blank values are dropped. MIT OL passes `PROCTORTRACK_PUBLIC_KEY` for mitxonline. See `build_static_assets` |
 
 Parameters marked `None` → cell take their value from the matching
 `build_manifest.yaml` cell when `--build-manifest` is passed. The fallback
@@ -184,6 +186,7 @@ the image. `models/base.py` comes from lehrer's own
 | `container` | `Container` | **required** | Container with translations |
 | `deployment_name` | `str` | **required** | Deployment name for theme compilation |
 | `settings_namespace` | `str` | `"production"` | Django settings sub-package for `--settings=` flag |
+| `js_env_extra_config` | `str` (JSON) | `None` | Extra `JS_ENV_EXTRA_CONFIG` values. Each is encoded as a JS string literal for webpack's `DefinePlugin`; with none, the value is unchanged from the default |
 
 ### `docker_image`
 
@@ -514,8 +517,9 @@ dagger call platform build-platform \
   --custom-settings ./my-deployment/settings
 ```
 
-No `--extra-ssh-hosts`, no `--packages-to-remove`, no `--extra-npm-packages`
-— this is pure community Open edX with no operator-specific additions.
+No `--extra-ssh-hosts`, no `--packages-to-remove`, no `--extra-npm-packages`,
+no `--extra-apt-packages`. This is pure community Open edX with no
+operator-specific additions.
 
 ---
 
@@ -532,6 +536,7 @@ The key OL-specific parameters are:
 --extra-ssh-hosts '["github.mit.edu"]' \
 --packages-to-remove '["edx-name-affirmation"]' \
 --extra-npm-packages '["git+https://git@github.com/verificient/..."]' \
+--extra-apt-packages '["ffmpeg"]' \
 --translations-repo mitodl/mitxonline-translations
 ```
 
