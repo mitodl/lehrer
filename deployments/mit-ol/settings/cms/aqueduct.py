@@ -45,7 +45,7 @@ from .models.aqueduct import AqueductSettings
 from .models.base import (
     StudioSettingsMixin,
     apply_base_post_configure,
-    resolve_derived_settings,
+    apply_production_settings,
 )
 
 
@@ -86,4 +86,4 @@ configure_django_settings(
     base="cms.envs.common",
     post_configure=apply_base_post_configure,
 )
-resolve_derived_settings(__name__)
+apply_production_settings(__name__, "cms")

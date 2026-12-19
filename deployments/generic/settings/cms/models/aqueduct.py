@@ -858,7 +858,7 @@ class AqueductSettings(BaseSettings):
     )
     VIDEO_DOWNLOAD_RATE_LIMIT: str = Field(
         default="12/hour",
-        description=".. setting_name: VIDEO_DOWNLOAD_RATE_LIMIT\n.. setting_default: '12/hour'\n.. setting_description: Per-user rate limit applied to the Studio\nvideo-download endpoint\n(``PUT /api/contentstore/v1/videos/{course_id}/download``). Bounds how\noften a single course author can initiate a multi-video zip download.\nRate format: DRF ``UserRateThrottle`` rate string. See\nhttps://www.django-rest-framework.org/api-guide/throttling/#setting-the-throttling-policy",  # noqa: E501
+        description=".. setting_name: VIDEO_DOWNLOAD_RATE_LIMIT\n.. setting_default: '12/hour'\n.. setting_description: Per-user rate limit applied to the Studio\nvideo-download endpoints\n(``PUT /api/contentstore/v1/videos/{course_id}/download`` and\n``POST /api/authoring/v2/courses/{course_key}/videos_archive/``, which\nshare one budget). Bounds how often a single course author can initiate a\nmulti-video zip download.\nRate format: DRF ``UserRateThrottle`` rate string. See\nhttps://www.django-rest-framework.org/api-guide/throttling/#setting-the-throttling-policy",  # noqa: E501
     )
     VIDEO_DOWNLOAD_URL_ALLOW_HTTP: bool = Field(
         default=False,
