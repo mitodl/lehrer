@@ -16,7 +16,6 @@ from lehrer.settings.base import (
     StudioSettingsMixin,
     apply_base_post_configure,
     drop_unservable_spectacular_assets,
-    ensure_celery_router_inputs,
     merge_jwt_signing_keys,
     spectacular_with_servers,
     spectacular_without_undefined_hooks,
@@ -26,6 +25,8 @@ from lehrer.settings.base import (
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for key in (
+        "AWS_DEFAULT_ACL",
+        "AWS_BUCKET_ACL",
         "CACHE_REDIS_DB",
         "CELERY_BROKER_HOSTNAME",
         "CELERY_BROKER_PASSWORD",
@@ -440,12 +441,10 @@ def test_parental_consent_age_limit_accepts_a_yaml_null(
 
 
 class _WithGeneratedDefaults(ProductionSettingsMixin):
-    """The generated declarations the timezone and language validators read."""
+    """The generated declarations the timezone validator reads."""
 
     CELERY_TIMEZONE: str = Field(default="UTC")
     TIME_ZONE: str = Field(default="UTC")
-    LANGUAGES: list[Any] = Field(default_factory=lambda: [("en", "English")])
-    LANGUAGE_DICT: Any = Field(default=None)
 
 
 class TestTimezone:
@@ -460,15 +459,6 @@ class TestTimezone:
     ) -> None:
         monkeypatch.setenv("TIME_ZONE", "America/New_York")
         assert _WithGeneratedDefaults().TIME_ZONE == "America/New_York"
-
-
-class TestLanguageDict:
-    def test_follows_supplied_languages(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("LANGUAGES", '[["fr", "French"]]')
-        assert _WithGeneratedDefaults().LANGUAGE_DICT == {"fr": "French"}
-
-    def test_is_left_to_the_base_while_languages_is_unset(self) -> None:
-        assert "LANGUAGE_DICT" not in _WithGeneratedDefaults().model_fields_set
 
 
 _DEPLOYMENTS = Path(__file__).parents[2] / "deployments"
@@ -617,31 +607,6 @@ class TestMergeJwtSigningKeys:
         assert merged["JWT_AUTH"] is jwt_auth
 
 
-class TestEnsureCeleryRouterInputs:
-    def test_supplies_both_router_settings(self) -> None:
-        # route_task reads both unconditionally; common.py defines neither,
-        # so without this every apply_async raises AttributeError.
-        merged: dict = {}
-        ensure_celery_router_inputs(merged)
-        assert merged["EXPLICIT_QUEUES"] == {}
-        assert merged["ALTERNATE_ENV_TASKS"] == {}
-
-    def test_leaves_yaml_supplied_routing_alone(self) -> None:
-        supplied = {"some.task": {"queue": "edx.lms.core.high_mem"}}
-        merged: dict = {"EXPLICIT_QUEUES": supplied}
-        ensure_celery_router_inputs(merged)
-        assert merged["EXPLICIT_QUEUES"] is supplied
-
-    def test_base_post_configure_does_both_jobs(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("JWT_PRIVATE_SIGNING_JWK", '{"kid": "k"}')
-        merged: dict = {"JWT_AUTH": {"JWT_ISSUER": "http://lms/oauth2"}}
-        apply_base_post_configure(merged, ProductionSettingsMixin())
-        assert merged["JWT_AUTH"]["JWT_PRIVATE_SIGNING_JWK"] == '{"kid": "k"}'
-        assert merged["EXPLICIT_QUEUES"] == {}
-
-
 _SIDECAR_SPECTACULAR = {
     "TITLE": "Authoring API",
     "SWAGGER_UI_DIST": "SIDECAR",
@@ -723,3 +688,192 @@ def test_broker_url_is_built_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.BROKER_URL == (  # type: ignore[attr-defined]
         "redis://:@redis-valkey.openedx.svc.cluster.local/"
     )
+
+
+class TestS3Acls:
+    @pytest.mark.parametrize("name", ["AWS_DEFAULT_ACL", "AWS_BUCKET_ACL"])
+    def test_private_acl_from_env_reaches_production_defaults(
+        self, monkeypatch: pytest.MonkeyPatch, name: str
+    ) -> None:
+        monkeypatch.setenv(name, "private")
+        model = ProductionSettingsMixin()
+        tokens = {key: getattr(model, key) for key in model.model_fields_set}
+        settings: dict[str, Any] = {}
+        base._apply_s3_acls(settings, tokens, lms=True)
+        assert settings[name] == "private"
+        if name == "AWS_DEFAULT_ACL":
+            assert settings["AWS_BUCKET_ACL"] == "private"
+
+    @pytest.mark.parametrize(
+        ("lms", "acl"), [(True, "public-read"), (False, "private")]
+    )
+    def test_unset_acls_get_the_production_default(self, lms: bool, acl: str) -> None:
+        settings: dict[str, Any] = {}
+        base._apply_s3_acls(settings, {}, lms=lms)
+        assert settings == {"AWS_DEFAULT_ACL": acl, "AWS_BUCKET_ACL": acl}
+
+    def test_a_configured_default_acl_wins_and_the_bucket_follows_it(self) -> None:
+        settings: dict[str, Any] = {}
+        base._apply_s3_acls(settings, {"AWS_DEFAULT_ACL": "private"}, lms=True)
+        assert settings == {"AWS_DEFAULT_ACL": "private", "AWS_BUCKET_ACL": "private"}
+
+    def test_a_configured_bucket_acl_wins(self) -> None:
+        settings: dict[str, Any] = {}
+        base._apply_s3_acls(settings, {"AWS_BUCKET_ACL": "private"}, lms=True)
+        assert settings == {
+            "AWS_DEFAULT_ACL": "public-read",
+            "AWS_BUCKET_ACL": "private",
+        }
+
+
+class TestLegacyStorageKeys:
+    def _storages(self) -> dict[str, Any]:
+        return {"default": {"BACKEND": "fs"}, "staticfiles": {"BACKEND": "static"}}
+
+    def test_default_file_storage_seeds_the_default_backend(self) -> None:
+        settings: dict[str, Any] = {
+            "STORAGES": self._storages(),
+            "AWS_ACCESS_KEY_ID": None,
+        }
+        base._apply_legacy_storage_keys(settings, {"DEFAULT_FILE_STORAGE": "s3"})
+        assert settings["STORAGES"]["default"]["BACKEND"] == "s3"
+
+    def test_aws_credentials_select_s3_without_a_legacy_key(self) -> None:
+        settings: dict[str, Any] = {
+            "STORAGES": self._storages(),
+            "AWS_ACCESS_KEY_ID": "id",
+            "AWS_SECRET_ACCESS_KEY": "key",  # pragma: allowlist secret
+        }
+        base._apply_legacy_storage_keys(settings, {})
+        assert (
+            settings["STORAGES"]["default"]["BACKEND"]
+            == "storages.backends.s3boto3.S3Boto3Storage"
+        )
+
+    def test_a_yaml_storages_backend_wins_over_the_legacy_keys(self) -> None:
+        settings = {"STORAGES": self._storages()}
+        tokens = {
+            "STORAGES": {
+                "default": {"BACKEND": "yaml"},
+                "staticfiles": {"BACKEND": "y"},
+            },
+            "DEFAULT_FILE_STORAGE": "legacy",
+            "STATICFILES_STORAGE": "legacy",
+        }
+        base._apply_legacy_storage_keys(settings, tokens)
+        assert settings["STORAGES"] == self._storages()
+
+
+class TestMergeFilterPipelines:
+    def test_yaml_steps_follow_the_common_ones(self) -> None:
+        filters = {"f": {"pipeline": ["common"], "fail_silently": True}}
+        tokens = {
+            "OPEN_EDX_FILTERS_CONFIG": {
+                "f": {"pipeline": ["yaml"], "fail_silently": False},
+                "g": {"pipeline": ["new"]},
+            }
+        }
+        base._merge_filter_pipelines(filters, tokens)
+        assert filters == {
+            "f": {"pipeline": ["common", "yaml"], "fail_silently": False},
+            "g": {"pipeline": ["new"]},
+        }
+
+
+class TestLmsFieldOverrides:
+    def _settings(self, **flags: bool) -> dict[str, Any]:
+        return {
+            "CUSTOM_COURSES_EDX": False,
+            "INDIVIDUAL_DUE_DATES": False,
+            "ENABLE_LTI_PROVIDER": False,
+            "INSTALLED_APPS": [],
+            "AUTHENTICATION_BACKENDS": [],
+            "FIELD_OVERRIDE_PROVIDERS": [],
+            "MODULESTORE_FIELD_OVERRIDE_PROVIDERS": (),
+            "XBLOCK_FIELD_DATA_WRAPPERS": (),
+            **flags,
+        }
+
+    def test_show_answer_and_self_paced_overrides_are_always_added(self) -> None:
+        settings = self._settings()
+        base._apply_lms_field_overrides(settings)
+        assert settings["FIELD_OVERRIDE_PROVIDERS"] == (
+            "openedx.features.personalized_learner_schedules.show_answer."
+            "show_answer_field_override.ShowAnswerFieldOverride",
+        )
+        assert settings["MODULESTORE_FIELD_OVERRIDE_PROVIDERS"] == (
+            "lms.djangoapps.courseware.self_paced_overrides.SelfPacedDateOverrideProvider",
+        )
+        assert settings["INSTALLED_APPS"] == []
+
+    def test_due_date_extensions_come_before_show_answer(self) -> None:
+        settings = self._settings(INDIVIDUAL_DUE_DATES=True)
+        base._apply_lms_field_overrides(settings)
+        assert settings["FIELD_OVERRIDE_PROVIDERS"][0].endswith(
+            "IndividualStudentOverrideProvider"
+        )
+
+    def test_ccx_adds_its_apps_and_provider(self) -> None:
+        settings = self._settings(CUSTOM_COURSES_EDX=True)
+        base._apply_lms_field_overrides(settings)
+        assert "lms.djangoapps.ccx" in settings["INSTALLED_APPS"]
+        assert settings["MODULESTORE_FIELD_OVERRIDE_PROVIDERS"][0].endswith(
+            "CustomCoursesForEdxOverrideProvider"
+        )
+
+    @pytest.mark.parametrize("already_configured", [False, True])
+    def test_lti_provider_is_registered_once(self, already_configured: bool) -> None:
+        settings = self._settings(ENABLE_LTI_PROVIDER=True)
+        provider_app = "lms.djangoapps.lti_provider.apps.LtiProviderConfig"
+        provider_backend = "lms.djangoapps.lti_provider.users.LtiBackend"
+        if already_configured:
+            settings["INSTALLED_APPS"].append(provider_app)
+            settings["AUTHENTICATION_BACKENDS"].append(provider_backend)
+        base._apply_lms_field_overrides(settings)
+        assert settings["INSTALLED_APPS"].count(provider_app) == 1
+        assert settings["AUTHENTICATION_BACKENDS"].count(provider_backend) == 1
+
+
+class TestProductionAliases:
+    @pytest.mark.parametrize("service", ["lms", "cms"])
+    def test_direct_settings_survive_without_aliases(self, service: Any) -> None:
+        settings = {
+            "ELASTIC_SEARCH_CONFIG": [{"host": "search.example", "port": 9243}],
+            f"{service.upper()}_SEGMENT_KEY": "configured",
+            "LANGUAGE_DICT": {"fr": "French"},
+            "LANGUAGES": [["en", "English"]],
+        }
+        expected = dict(settings)
+        tokens = {key: value for key, value in settings.items() if key != "LANGUAGES"}
+        base._apply_production_aliases(settings, tokens, service)
+        assert settings == expected
+
+    @pytest.mark.parametrize("service", ["lms", "cms"])
+    def test_supplied_aliases_override_direct_settings(self, service: Any) -> None:
+        settings = {
+            "ELASTIC_SEARCH_CONFIG": [{"host": "direct.example"}],
+            f"{service.upper()}_SEGMENT_KEY": "direct",
+            "LANGUAGE_DICT": {"en": "English"},
+            "LANGUAGES": [["fr", "French"]],
+        }
+        tokens = {
+            "ELASTIC_SEARCH_CONFIG_ES7": [{"host": "alias.example"}],
+            "SEGMENT_KEY": "alias",
+            "LANGUAGES": settings["LANGUAGES"],
+        }
+        base._apply_production_aliases(settings, tokens, service)
+        assert settings["ELASTIC_SEARCH_CONFIG"] == [{"host": "alias.example"}]
+        assert settings[f"{service.upper()}_SEGMENT_KEY"] == "alias"
+        assert settings["LANGUAGE_DICT"] == {"fr": "French"}
+
+    def test_explicitly_disabled_segment_key_wins(self) -> None:
+        settings = {"LMS_SEGMENT_KEY": "configured"}
+        base._apply_production_aliases(settings, {"SEGMENT_KEY": None}, "lms")
+        assert settings["LMS_SEGMENT_KEY"] is None
+
+    def test_unconfigured_elasticsearch_keeps_the_production_default(self) -> None:
+        settings: dict[str, Any] = {
+            "ELASTIC_SEARCH_CONFIG": [{"host": "localhost", "port": 9200}]
+        }
+        base._apply_production_aliases(settings, {}, "cms")
+        assert settings["ELASTIC_SEARCH_CONFIG"] == [{}]
