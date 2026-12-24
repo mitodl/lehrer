@@ -215,6 +215,9 @@ const isMITxOnlineCourse = () => {
 	return isCourseKeyInPath && !isLearnCourse();
 };
 
+const getLearnBaseURL = () =>
+	process.env.MIT_LEARN_BASE_URL || "https://learn.mit.edu";
+
 const isMobile = () => {
 	// Guard for SSR / tests
 	if (typeof window === "undefined") {
@@ -238,47 +241,12 @@ const getUserMenu = ({ includeDashboard = false } = {}) => {
 		},
 	};
 
-	const learnBaseURL =
-		process.env.MIT_LEARN_BASE_URL || "https://learn.mit.edu";
-	// Build dashboard URL consistently with SecondaryMenu logic
-	let dashboardURL = `${learnBaseURL}/dashboard`;
-	if (isMITxOnlineCourse()) {
-		dashboardURL = configData.MARKETING_SITE_BASE_URL
-			? `${configData.MARKETING_SITE_BASE_URL}/dashboard/`
-			: "https://mitxonline.mit.edu/dashboard/";
-	}
-
-	if (!isMITxOnlineCourse()) {
-		const baseMenu = [
-			{
-				url: `${configData.LMS_BASE_URL}/logout`,
-				message: (
-					<FormattedMessage
-						id={userMenuLinkMessages.logout.id}
-						defaultMessage={userMenuLinkMessages.logout.defaultMessage}
-					/>
-				),
-			},
-		];
-		return includeDashboard
-			? [
-					{
-						url: dashboardURL,
-						message: (
-							<FormattedMessage
-								id={userMenuLinkMessages.dashboard.id}
-								defaultMessage={userMenuLinkMessages.dashboard.defaultMessage}
-							/>
-						),
-					},
-					...baseMenu,
-				]
-			: baseMenu;
-	}
+	const learnBaseURL = getLearnBaseURL();
+	const dashboardURL = `${learnBaseURL}/dashboard`;
 
 	const baseMenu = [
 		{
-			url: `${configData.MARKETING_SITE_BASE_URL}/profile/`,
+			url: `${learnBaseURL}/dashboard/profile`,
 			message: (
 				<FormattedMessage
 					id={userMenuLinkMessages.profile.id}
@@ -488,15 +456,7 @@ const addLearningCourseInfoSlotOverride = (config) => {
 };
 
 const modifyLogoHref = (widget) => {
-	if (isMITxOnlineCourse()) {
-		widget.content.href = configData.MARKETING_SITE_BASE_URL
-			? `${configData.MARKETING_SITE_BASE_URL}/dashboard/`
-			: "https://mitxonline.mit.edu/dashboard/";
-	} else {
-		widget.content.href = process.env.MIT_LEARN_BASE_URL
-			? `${process.env.MIT_LEARN_BASE_URL}/dashboard`
-			: "https://learn.mit.edu/dashboard";
-	}
+	widget.content.href = `${getLearnBaseURL()}/dashboard`;
 	return widget;
 };
 
@@ -520,14 +480,7 @@ const addLogoSlotOverride = (config) => {
 };
 
 const SecondaryMenu = () => {
-	let dashboardURL = process.env.MIT_LEARN_BASE_URL
-		? `${process.env.MIT_LEARN_BASE_URL}/dashboard`
-		: "https://learn.mit.edu/dashboard";
-	if (isMITxOnlineCourse()) {
-		dashboardURL = configData.MARKETING_SITE_BASE_URL
-			? `${configData.MARKETING_SITE_BASE_URL}/dashboard/`
-			: "https://mitxonline.mit.edu/dashboard/";
-	}
+	const dashboardURL = `${getLearnBaseURL()}/dashboard`;
 
 	return (
 		<div

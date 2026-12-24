@@ -12,7 +12,7 @@ import type { App, SlotOperation } from "@openedx/frontend-base";
 import { Dropdown, Hyperlink, Image } from "@openedx/paragon";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
-import { isLearnCourse, isMITxOnlineCourse } from "../utils/courseContext";
+import { isMITxOnlineCourse } from "../utils/courseContext";
 
 // ---------------------------------------------------------------------------
 // Shared slot IDs and widget IDs (from @openedx/frontend-base headerApp)
@@ -280,13 +280,15 @@ const MITxOnlinePrimaryLinks: FC = () => (
 	</div>
 );
 
-/** Logo that links to the dashboard appropriate for the current course context. */
+/** MIT Learn base URL; every mitxonline header link (except Sign out) goes there. */
+function useMITLearnBaseUrl(): string {
+	const { mitLearnBaseUrl } = useMITOLHeaderConfig();
+	return mitLearnBaseUrl ?? "https://learn.mit.edu";
+}
+
+/** Logo linking to the MIT Learn dashboard. */
 const MITxOnlineLogo: FC = () => {
-	const { lmsBaseUrl } = useSiteConfig();
-	const { mitLearnBaseUrl, marketingSiteBaseUrl } = useMITOLHeaderConfig();
-	const destinationUrl = isLearnCourse()
-		? `${mitLearnBaseUrl ?? "https://learn.mit.edu"}/dashboard`
-		: `${marketingSiteBaseUrl ?? lmsBaseUrl}/dashboard/`;
+	const destinationUrl = `${useMITLearnBaseUrl()}/dashboard`;
 	const { headerLogoImageUrl } = useSiteConfig();
 	return (
 		// `logo` class mirrors the legacy learning-header logo anchor so the
@@ -302,42 +304,28 @@ const MITxOnlineLogo: FC = () => {
 };
 
 /** Dashboard link rendered in the secondary links slot. */
-const MITxOnlineDashboardLink: FC = () => {
-	const { lmsBaseUrl } = useSiteConfig();
-	const { mitLearnBaseUrl, marketingSiteBaseUrl } = useMITOLHeaderConfig();
-	const url = isLearnCourse()
-		? `${mitLearnBaseUrl ?? "https://learn.mit.edu"}/dashboard`
-		: `${marketingSiteBaseUrl ?? lmsBaseUrl}/dashboard/`;
-	return (
-		<Hyperlink destination={url} className="dashboard-btn">
-			Dashboard
-		</Hyperlink>
-	);
-};
+const MITxOnlineDashboardLink: FC = () => (
+	<Hyperlink
+		destination={`${useMITLearnBaseUrl()}/dashboard`}
+		className="dashboard-btn"
+	>
+		Dashboard
+	</Hyperlink>
+);
 
-/** Profile menu item — only shown for MITx Online courses (not UAI/Learn, not non-course pages). */
-const MITxOnlineProfileMenuItem: FC = () => {
-	const { marketingSiteBaseUrl } = useMITOLHeaderConfig();
-	if (!isMITxOnlineCourse()) return null;
-	return (
-		<Dropdown.Item href={`${marketingSiteBaseUrl ?? ""}/profile/`}>
-			Profile
-		</Dropdown.Item>
-	);
-};
+/** Profile menu item. */
+const MITxOnlineProfileMenuItem: FC = () => (
+	<Dropdown.Item href={`${useMITLearnBaseUrl()}/dashboard/profile`}>
+		Profile
+	</Dropdown.Item>
+);
 
-/** Account settings menu item — only shown for MITx Online courses. */
-const MITxOnlineAccountMenuItem: FC = () => {
-	const { mitLearnBaseUrl } = useMITOLHeaderConfig();
-	if (!isMITxOnlineCourse()) return null;
-	return (
-		<Dropdown.Item
-			href={`${mitLearnBaseUrl ?? "https://learn.mit.edu"}/dashboard/settings`}
-		>
-			Settings
-		</Dropdown.Item>
-	);
-};
+/** Account settings menu item. */
+const MITxOnlineAccountMenuItem: FC = () => (
+	<Dropdown.Item href={`${useMITLearnBaseUrl()}/dashboard/settings`}>
+		Settings
+	</Dropdown.Item>
+);
 
 /**
  * Dashboard menu item, narrow viewports only: above 991px the standalone
@@ -345,12 +333,8 @@ const MITxOnlineAccountMenuItem: FC = () => {
  * legacy's `includeDashboard: isMobile()`.
  */
 const MITxOnlineDashboardMenuItem: FC = () => {
-	const { lmsBaseUrl } = useSiteConfig();
-	const { mitLearnBaseUrl, marketingSiteBaseUrl } = useMITOLHeaderConfig();
+	const url = `${useMITLearnBaseUrl()}/dashboard`;
 	const isNarrowViewport = useIsNarrowViewport();
-	const url = isLearnCourse()
-		? `${mitLearnBaseUrl ?? "https://learn.mit.edu"}/dashboard`
-		: `${marketingSiteBaseUrl ?? lmsBaseUrl}/dashboard/`;
 	if (!isNarrowViewport) return null;
 	return <Dropdown.Item href={url}>Dashboard</Dropdown.Item>;
 };
