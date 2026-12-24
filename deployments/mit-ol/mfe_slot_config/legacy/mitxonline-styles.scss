@@ -253,6 +253,25 @@
   }
 }
 
+// Move the calculator/notes bar left of the Contact us launcher: 24px launcher
+// inset + 56px launcher + 16px gap.
+.content-tools {
+  right: 96px !important;
+}
+
+// On phones, Calculator + Hide Notes is wider than the space left of the
+// launcher and runs off the left edge. Hold the bar inside it and let the
+// calculator form wrap.
+@media (max-width: 575.98px) {
+  .content-tools {
+    max-width: calc(100vw - 96px);
+
+    .calculator-content form {
+      flex-wrap: wrap !important;
+    }
+  }
+}
+
 // ResponsiveCourseTabs styles.
 #courseTabsNavigation {
   // Hide content/courseware search

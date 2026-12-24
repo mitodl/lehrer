@@ -416,6 +416,9 @@ const mountContactUsLauncher = () => {
           ...(userUsername ? { user_username: userUsername } : {}),
         };
         launcher = bundle.init({
+          // Icon only, so the launcher is 56px wide at every width and the
+          // calculator bar's offset in mitxonline-styles.scss holds.
+          showLabel: false,
           settings: {
             chat: { apiUrl, requestBody },
           },
