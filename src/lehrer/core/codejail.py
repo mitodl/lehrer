@@ -43,6 +43,14 @@ for _variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
 # Required file in a deployment's codejail_config: a Python module defining a
 # DeploymentConfig class, which the service loads in place of its own settings.
 CODEJAIL_SETTINGS_FILE = "codejail_settings.py"
+SANDBOX_PYTHON = "/sandbox/venv/bin/python"
+# Where the image installs codejail_confine.py, run by SANDBOX_PYTHON. A
+# deployment's codejail settings point python_bin here, and its sudoers lets
+# the service user run only this as the sandbox user, so jailed code runs under
+# Landlock and seccomp. Our EKS nodes have no AppArmor, which codejail's
+# documented setup relies on.
+CODEJAIL_CONFINE_PATH = "/sandbox/venv/bin/codejail-confine"
+CODEJAIL_CONFINE_SOURCE = "src/lehrer/core/codejail_confine.py"
 
 
 def source_patch_script(
@@ -424,6 +432,17 @@ class OpenedxCodejail:
             .with_exec(["/sandbox/venv/bin/python", "-c", CODEJAIL_REAP_LEFTOVERS_FIX])
             .with_exec(
                 ["/sandbox/venv/bin/python", "-c", CODEJAIL_SERVICE_UNSAFELY_FIX]
+            )
+            .with_new_file(
+                CODEJAIL_CONFINE_PATH,
+                # -I keeps the run's directory and PYTHON* variables out of
+                # the wrapper's imports; -B is codejail's own flag.
+                f"#!{SANDBOX_PYTHON} -IB\n"
+                + await dag.current_module()
+                .source()
+                .file(CODEJAIL_CONFINE_SOURCE)
+                .contents(),
+                permissions=0o755,
             )
         )
 
