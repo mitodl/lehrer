@@ -41,7 +41,7 @@ from .models.aqueduct import AqueductSettings
 from .models.base import (
     ProductionSettingsMixin,
     apply_base_post_configure,
-    resolve_derived_settings,
+    apply_production_settings,
     spectacular_with_servers,
 )
 
@@ -80,4 +80,4 @@ configure_django_settings(
     base="lms.envs.common",
     post_configure=apply_base_post_configure,
 )
-resolve_derived_settings(__name__)
+apply_production_settings(__name__, "lms")
