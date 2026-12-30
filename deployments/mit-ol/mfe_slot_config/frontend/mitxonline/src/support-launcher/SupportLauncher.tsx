@@ -1,6 +1,6 @@
-import { useEffect, useRef, type FC } from "react";
+import { useEffect, useRef, useState, type FC } from "react";
 import { useLocation } from "react-router-dom";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { getSiteConfig, useAuthenticatedUser, useSiteConfig } from "@openedx/frontend-base";
 
 import { safeDecodeURIComponent } from "@shared/utils/courseContext";
@@ -61,17 +61,21 @@ const SupportLauncher: FC = () => {
 	userRef.current = user;
 
 	const courseKey = courseKeyFromPath(useLocation().pathname);
-	const { data: enabled = false } = useQuery({
+	const { data: flag } = useQuery({
 		queryKey: ["mitol.supportLauncher", "enabled", courseKey],
 		queryFn: () => fetchEnabled(courseKey),
 		enabled: Boolean(apiUrl && courseKey),
-		// Keep an open chat while the next course's answer loads, on pages with no
-		// course, and when a re-check fails.
-		placeholderData: keepPreviousData,
 		retry: false,
 		staleTime: FLAG_STALE_MS,
 		refetchOnWindowFocus: true,
 	});
+
+	// The last answer the LMS gave. Only an explicit one changes it, so an open chat
+	// survives the next course's answer loading or failing, and pages with no course.
+	const [enabled, setEnabled] = useState(false);
+	useEffect(() => {
+		if (flag !== undefined) setEnabled(flag);
+	}, [flag]);
 
 	useEffect(() => {
 		if (!apiUrl || !enabled) return undefined;
