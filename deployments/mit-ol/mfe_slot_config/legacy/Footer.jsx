@@ -314,22 +314,6 @@ const AutoSelectLanguage = () => {
   return null;
 };
 
-const AppziScript = () => {
-  const appziUrl = process.env.APPZI_URL;
-
-  useEffect(() => {
-    if (!appziUrl) {
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = appziUrl;
-    script.async = true;
-    document.head.appendChild(script);
-  }, []);
-
-  return null;
-};
-
 const CONTACT_US_RECHECK_MS = 60000;
 // Matches the learning MFE's /course/course-v1:... and Studio's /container/block-v1:...
 // Anchored so ccx-block-v1:, which contains block-v1:, is not read as its parent course.
@@ -561,7 +545,6 @@ const Footer = () => {
   return (
     <footer className="d-flex flex-column align-items-stretch">
       <ForceLoginRedirect />
-      <AppziScript />
       <ContactUsLauncherScript />
       {
           (process.env.ENABLE_AUTO_LANGUAGE_SELECTION === "true") ? <AutoSelectLanguage /> : null
