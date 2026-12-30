@@ -11,7 +11,7 @@
     "serve": "openedx serve"
   },
   "dependencies": {
-    "@mitodl/smoot-design": "^6.44.2",
+    "@mitodl/smoot-design": "^6.48.0",
     "@openedx/frontend-app-admin-console": "^1.0.0-alpha.6",
     "@openedx/frontend-app-communications": "^1.0.0-alpha.2",
     "@openedx/frontend-app-discussions": "^1.0.0-alpha.1",
