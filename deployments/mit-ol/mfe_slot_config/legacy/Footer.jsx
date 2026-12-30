@@ -358,6 +358,9 @@ let launcherMounted = false;
 let launcherWanted = false;
 // Written by the component so the async mount reads current values.
 let launcherOptions = null;
+// On <body> while the launcher is up; mitxonline-styles.scss moves the
+// calculator bar only then.
+const LAUNCHER_BODY_CLASS = 'contact-us-launcher-mounted';
 
 const loadContactUsBundle = () => {
   if (bundleLoad) {
@@ -416,11 +419,15 @@ const mountContactUsLauncher = () => {
           ...(userUsername ? { user_username: userUsername } : {}),
         };
         launcher = bundle.init({
+          // Icon only, so the launcher is 56px wide at every width and the
+          // calculator bar's offset in mitxonline-styles.scss holds.
+          showLabel: false,
           settings: {
             chat: { apiUrl, requestBody },
           },
         });
         launcherMounted = true;
+        document.body.classList.add(LAUNCHER_BODY_CLASS);
       } catch (error) {
         // Otherwise the promise swallows it and nothing says why.
         console.error('ContactUsLauncherScript:', error);
@@ -441,6 +448,7 @@ const unmountContactUsLauncher = () => {
   } catch (error) { /* unmount handles its own errors */ }
   launcher = null;
   launcherMounted = false;
+  document.body.classList.remove(LAUNCHER_BODY_CLASS);
 };
 
 // Drop a mount still waiting on the bundle: it was wanted for the course we are
