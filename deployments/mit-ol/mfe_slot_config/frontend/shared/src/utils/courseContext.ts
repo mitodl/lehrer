@@ -6,7 +6,7 @@ const UAI_COURSE_KEYS = [
 
 const COURSE_KEY_REGEX = "(?:course-v1:[^/+]+(/|\\+)[^/+]+(/|\\+)[^/?]+)";
 
-const safeDecodeURIComponent = (value: string): string => {
+export const safeDecodeURIComponent = (value: string): string => {
 	try {
 		return decodeURIComponent(value);
 	} catch {

@@ -1,8 +1,9 @@
-import { useEffect, type FC } from "react";
+import { useEffect, useRef, type FC } from "react";
 import { useLocation } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getSiteConfig, useAuthenticatedUser, useSiteConfig } from "@openedx/frontend-base";
 
+import { safeDecodeURIComponent } from "@shared/utils/courseContext";
 import { smootBundleUrl } from "@shared/utils/smootBundles";
 
 /**
@@ -20,13 +21,7 @@ const FLAG_STALE_MS = 60_000;
 const COURSE_TRIPLE_REGEX = /(?:^|\/)(?:course-v1|block-v1):([^/+]+\+[^/+]+\+[^/+?#]+)/;
 
 const courseKeyFromPath = (pathname: string): string => {
-	let path = pathname;
-	try {
-		path = decodeURIComponent(pathname);
-	} catch {
-		// A stray % is not valid encoding.
-	}
-	const match = path.match(COURSE_TRIPLE_REGEX);
+	const match = safeDecodeURIComponent(pathname).match(COURSE_TRIPLE_REGEX);
 	return match ? `course-v1:${match[1]}` : "";
 };
 
@@ -60,11 +55,10 @@ const SupportLauncher: FC = () => {
 			| undefined
 	)?.apiUrl;
 	const user = useAuthenticatedUser();
-	const { email, name, username } = (user ?? {}) as {
-		email?: string;
-		name?: string;
-		username?: string;
-	};
+	// Read when the launcher mounts: remounting it for a changed user detail would
+	// lose an open chat.
+	const userRef = useRef(user);
+	userRef.current = user;
 
 	const courseKey = courseKeyFromPath(useLocation().pathname);
 	const { data: enabled = false } = useQuery({
@@ -92,6 +86,11 @@ const SupportLauncher: FC = () => {
 				if (!isMounted) return;
 				// learn-ai has no session on this cross-origin POST, so these are the
 				// ticket's only requester fields.
+				const { email, name, username } = (userRef.current ?? {}) as {
+					email?: string;
+					name?: string;
+					username?: string;
+				};
 				const requestBody = {
 					...(email ? { user_email: email } : {}),
 					...(name ? { user_name: name } : {}),
@@ -107,7 +106,7 @@ const SupportLauncher: FC = () => {
 			isMounted = false;
 			instance?.unmount();
 		};
-	}, [apiUrl, enabled, email, name, username]);
+	}, [apiUrl, enabled]);
 
 	return null;
 };
