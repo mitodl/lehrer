@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useLayoutEffect, useState } from "react";
 import { Button, Dropdown, Collapsible, Hyperlink, Image } from "@openedx/paragon";
 import { ExpandLess, ExpandMore } from '@openedx/paragon/icons';
 import { getConfig } from '@edx/frontend-platform';
@@ -145,7 +145,8 @@ const ForceLoginRedirect = () => {
   const config = getConfig();
   const { authenticatedUser } = useContext(AppContext);
   const location = useLocation(); // React Router's current page URL
-  useEffect(() => {
+  // A layout effect, so that it runs before the page's own effects request the course data.
+  useLayoutEffect(() => {
     const allowedRedirects = ["mitxonline", "xpro"];
     if (
       config.APP_ID === "learning" &&
@@ -155,6 +156,10 @@ const ForceLoginRedirect = () => {
       const destination = getLoginRedirectUrl(
         `${process.env.LEARNING_BASE_URL}${location.pathname}${location.search}`
       );
+      // Until the browser leaves, the page keeps loading. For a course that has not started,
+      // its response would redirect to the dashboard and cancel this one, so hold responses.
+      const hold = () => new Promise(() => {});
+      getAuthenticatedHttpClient().interceptors.response.use(hold, hold);
       window.location.replace(destination);
     }
   }, [config, authenticatedUser, location]);
