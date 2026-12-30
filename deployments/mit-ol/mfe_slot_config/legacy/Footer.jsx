@@ -145,7 +145,8 @@ const ForceLoginRedirect = () => {
   const config = getConfig();
   const { authenticatedUser } = useContext(AppContext);
   const location = useLocation(); // React Router's current page URL
-  // A layout effect, so that it runs before the page's own effects request the course data.
+  // Must be a layout effect: on Verawood, CoursewareContainer requests course data in
+  // componentDidMount, which runs before useEffect. The hold below only covers later requests.
   useLayoutEffect(() => {
     const allowedRedirects = ["mitxonline", "xpro"];
     if (
