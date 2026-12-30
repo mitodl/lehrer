@@ -11,9 +11,15 @@ import { createMITOLFooterApp } from "@shared/footer";
 import { createMITxOnlineHeaderApp } from "@shared/header";
 
 import { adminConsoleApp } from "@openedx/frontend-app-admin-console";
+import { communicationsApp } from "@openedx/frontend-app-communications";
+import { discussionsApp } from "@openedx/frontend-app-discussions";
 import { gradebookApp } from "@openedx/frontend-app-gradebook";
 
+import { withRootPath } from "@shared/utils/apps";
+
+import { mitxonlineCourseTabsApp } from "./src/course-tabs";
 import { createMITxOnlineInstructorDashboardApp } from "./src/instructor-dashboard";
+import { createMITxOnlineLearningApp } from "./src/learning";
 
 import "@openedx/frontend-base/shell/style";
 import "@shared/styles/mitxonline.scss";
@@ -47,6 +53,15 @@ const siteConfig: SiteConfig = {
 		// to (ADMIN_CONSOLE_MICROFRONTEND_URL, WRITABLE_GRADEBOOK_URL).
 		adminConsoleApp,
 		gradebookApp,
+		// At the root as well, at the paths the LMS links to and the legacy MFEs
+		// were served from: Learning at /learn and Discussions at /discuss rather
+		// than the /learning and /discussions they ship with (both link to their
+		// own pages by route role, so the mount path is free), and Communications
+		// at /communications/courses/:courseId/bulk_email, which is unchanged.
+		createMITxOnlineLearningApp(),
+		withRootPath(discussionsApp, "discuss"),
+		communicationsApp,
+		mitxonlineCourseTabsApp,
 	],
 };
 

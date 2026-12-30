@@ -6,7 +6,9 @@ import {
 	defineMessages,
 } from "@openedx/frontend-base";
 
-const DEFAULT_BUNDLE_PATH = "/learn/static/smoot-design/aiDrawerManager.es.js";
+import { smootBundleUrl } from "../utils/smootBundles";
+
+const DEFAULT_BUNDLE_PATH = smootBundleUrl("aiDrawerManager.es.js");
 
 /**
  * Messages passed to the smoot-design bundle via buildTranslationFn.

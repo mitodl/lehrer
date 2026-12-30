@@ -1251,11 +1251,11 @@ def setup(cfg):
             # that catch-all.
             mfe_port = int(dev_port) if mfe_hot_reload else 80
             mfe_paths = [("/apps/", "Prefix")]
-            # Apps the site serves at the LMS root (dev-hosts.json rootApps),
-            # matched like Fastly's ^/<app>(/|$): the bare path or below it,
-            # never a longer name that starts the same way.
-            for app in dev_hosts.get("rootApps", {}).get(active_site, []):
-                mfe_paths += [("/" + app, "Exact"), ("/" + app + "/", "Prefix")]
+            # Paths the site serves at the LMS root (the keys of dev-hosts.json
+            # rootApps), matched like Fastly's ^/<app>(/|$): the bare path or
+            # below it, never a longer name that starts the same way.
+            for path in dev_hosts.get("rootApps", {}).get(active_site, {}):
+                mfe_paths += [("/" + path, "Exact"), ("/" + path + "/", "Prefix")]
             if mfe_hot_reload:
                 # webpack-dev-server's client opens its reload socket at /ws on
                 # the page's own origin, which is the LMS's here. Exact, since

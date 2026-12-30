@@ -25,11 +25,13 @@
     "one site, picked by --deployment-name: the directory of that name, else",
     "this map. mitx-staging is the mitx build with staging URLs at runtime.",
     "",
-    "rootApps lists, per site, the apps it serves at /<app> on the LMS",
-    "instead of under /apps/, because they register absolute route paths",
-    "(see site.config.build.tsx). It mirrors edxapp:site_project.root_apps in",
-    "ol-infrastructure's edxapp stack config, and lehrer-core.star routes",
-    "those paths on the LMS's port to the site as well."
+    "rootApps maps, per site, each path it serves at the LMS root instead of",
+    "under /apps/ to the @openedx/frontend-app-* package mounted there, since",
+    "the two differ where a site renames an app's route (Learning at /learn).",
+    "These apps register absolute route paths (see site.config.build.tsx). The",
+    "paths mirror edxapp:site_project.root_apps in ol-infrastructure's edxapp",
+    "stack config, and lehrer-core.star routes them on the LMS's port to the",
+    "site as well."
   ],
   "lmsBaseUrl": "http://local.openedx.io:8000",
   "sites": {
@@ -41,6 +43,12 @@
     "mitx-staging": "mitx"
   },
   "rootApps": {
-    "mitxonline": ["admin-console", "gradebook"]
+    "mitxonline": {
+      "admin-console": "admin-console",
+      "gradebook": "gradebook",
+      "learn": "learning",
+      "discuss": "discussions",
+      "communications": "communications"
+    }
   }
 }

@@ -1377,11 +1377,17 @@ class TestMFEDevHostsAreTheOneSource:
             root_apps = _dev_hosts(deployment).get("rootApps", {})
             assert set(root_apps) <= _sites(deployment), deployment.name
             for site, apps in root_apps.items():
-                body = (frontend / site / "site.config.build.tsx").read_text()
-                for app in apps:
-                    assert f'"@openedx/frontend-app-{app}"' in body, (
-                        f"{deployment.name}/{site} lists root app {app} but its "
-                        "build config does not import it"
+                # The build config, and the app factories in src/ it imports.
+                sources = (
+                    frontend / site / "site.config.build.tsx"
+                ).read_text() + "".join(
+                    source.read_text()
+                    for source in sorted((frontend / site / "src").rglob("*.ts*"))
+                )
+                for path, package in apps.items():
+                    assert f'"@openedx/frontend-app-{package}"' in sources, (
+                        f"{deployment.name}/{site} serves /{path} from {package} "
+                        "but nothing in the site imports it"
                     )
 
     def test_no_site_config_hardcodes_a_hostname(self) -> None:
