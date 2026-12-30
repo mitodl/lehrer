@@ -20,6 +20,7 @@ import { withRootPath } from "@shared/utils/apps";
 import { mitxonlineCourseTabsApp } from "./src/course-tabs";
 import { createMITxOnlineInstructorDashboardApp } from "./src/instructor-dashboard";
 import { createMITxOnlineLearningApp } from "./src/learning";
+import { mitxonlineSupportLauncherApp } from "./src/support-launcher";
 
 import "@openedx/frontend-base/shell/style";
 import "@shared/styles/mitxonline.scss";
@@ -62,6 +63,7 @@ const siteConfig: SiteConfig = {
 		withRootPath(discussionsApp, "discuss"),
 		communicationsApp,
 		mitxonlineCourseTabsApp,
+		mitxonlineSupportLauncherApp,
 	],
 };
 

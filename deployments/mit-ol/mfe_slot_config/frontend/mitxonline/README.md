@@ -62,6 +62,7 @@ frontend/
 | Legacy file | OEP-65 equivalent | Status |
 |---|---|---|
 | `../legacy/Footer.jsx` | `src/Footer.tsx` | Moved to shared: `shared/src/footer/index.tsx` |
+| `../legacy/Footer.jsx` (`ContactUsLauncherScript`) | `src/support-launcher/` | Complete — chat endpoint from `commonAppConfig.mitolSupport.apiUrl` at runtime; nothing renders without it |
 | `../legacy/learning-mfe-config.env.jsx` | `src/learning/index.tsx` (`createMITxOnlineLearningApp`) | Complete — breadcrumbs and unit tab strip, outline sidebar and triggers removed, certificate status hidden, unit title arrows hidden in `mitxonline.scss` |
 | `../legacy/mitxonline/common-mfe-config.env.jsx` | environment-specific config in `site.config.build.tsx` | Complete — Header apps, custom user menu overrides (Dashboard item narrow-viewport only, as in legacy), UAI title-only course info, and dashboard routing verified |
 | `../legacy/mitx/common-mfe-config.env.jsx` | separate Site Project or runtime config | Complete — custom Header application injected |
